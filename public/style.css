@@ -62,7 +62,7 @@ form:not(.ready) .placed { display: none; }
 fieldset { width: 100%; border: 1px solid var(--line); border-radius: 8px; }
 input { font: inherit; padding: 0.45rem 0.6rem; border: 1px solid var(--muted); border-radius: 6px; background: var(--surface); color: inherit; }
 button, .button { font: inherit; padding: 0.5rem 1rem; border: 0; border-radius: 6px; background: var(--accent); color: var(--on-accent); cursor: pointer; }
-nav .button { padding: 0.3rem 0.8rem; }
+.actions .button { padding: 0.3rem 0.8rem; }
 details { margin-top: 1.5rem; }
 .target { margin-left: 0.25rem; font-weight: 400; }
 .goal { margin: -0.75rem 0 0; }
@@ -104,4 +104,14 @@ select { font: inherit; color: var(--text); padding: 0.45rem 0.6rem; border: 1px
 .lappu > * { background: var(--highlight); }
 tr.lappu > :first-child { background: var(--highlight); }
 :root { --highlight: light-dark(#fdeebf, #4a3f1c); }
-.language { color: var(--muted); }
+
+.actions { display: flex; gap: 1rem; align-items: center; margin-left: auto; }
+.actions .button, .login { text-decoration: none; }
+.languages { display: flex; padding: 3px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); }
+.languages a { display: flex; padding: 6px 9px; border-radius: 999px; opacity: 0.5; }
+.languages a:hover { opacity: 0.8; }
+.languages a[aria-current] { opacity: 1; background: light-dark(#d5e6df, #35504a); }
+.languages svg { display: block; width: 24px; height: 14.4px; border-radius: 2px; box-shadow: 0 0 0 1px rgb(0 0 0 / 0.2); }
+@media (max-width: 52rem) {
+  header nav { order: 3; width: 100%; }
+}

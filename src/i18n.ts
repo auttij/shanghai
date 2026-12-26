@@ -2,7 +2,7 @@ import { AsyncLocalStorage } from 'node:async_hooks'
 
 /** All text that visitors see. TypeScript reports an error if a translation is missing. */
 const en = {
-  otherLanguage: { code: 'fi', name: 'Suomi' },
+  language: 'Language',
   decimal: '.',
   percentSign: '%',
   and: 'and',
@@ -199,7 +199,7 @@ const en = {
 export type Strings = typeof en
 
 const fi: Strings = {
-  otherLanguage: { code: 'en', name: 'English' },
+  language: 'Kieli',
   decimal: ',',
   percentSign: '\u00a0%',
   and: 'ja',
@@ -385,6 +385,8 @@ const fi: Strings = {
 
 const languages = { en, fi }
 export type Language = keyof typeof languages
+/** Each language in its own words. */
+export const languageNames: Record<Language, string> = { en: 'English', fi: 'Suomi' }
 export const isLanguage = (value: unknown): value is Language => value === 'en' || value === 'fi'
 
 const current = new AsyncLocalStorage<Language>()

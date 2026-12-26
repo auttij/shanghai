@@ -3,7 +3,9 @@ import { ratingChart } from './chart.ts'
 import type { Game } from './db.ts'
 import { activePlayers, ROUNDS, TARGETS } from './db.ts'
 import { scoreDots } from './dots.ts'
-import { language, t } from './i18n.ts'
+import { flags } from './flags.ts'
+import type { Language } from './i18n.ts'
+import { language, languageNames, t } from './i18n.ts'
 import type { PlacingStats } from './placing.ts'
 import { estimatePlaced, hasPlaced, lappuLoppu, PLACED_MAX } from './placing.ts'
 import type { PlayerRating } from './ratings.ts'
@@ -34,9 +36,9 @@ const signed = (value: number) => {
   return (rounded > 0 ? '+' : '') + num(rounded, 1)
 }
 
-/** `url` is the address of this page without a language, for the language link. */
+/** `url` is the address of this page without a language, for the language links. */
 export function layout(title: string, canEdit: boolean, body: Html | Html[], url: string) {
-  const other = t().otherLanguage
+  const link = (code: Language) => `${url}${url.includes('?') ? '&' : '?'}lang=${code}`
   return html`<!doctype html>
     <html lang="${language()}">
       <head>
@@ -57,9 +59,26 @@ export function layout(title: string, canEdit: boolean, body: Html | Html[], url
             <a href="/games">${t().games}</a>
             <a href="/rounds">${t().rounds}</a>
             <a href="/records">${t().records}</a>
-            ${canEdit ? html`<a class="button" href="/games/new">${t().newGame}</a>` : html`<a href="/login">${t().logIn}</a>`}
-            <a class="language" href="${url}${url.includes('?') ? '&' : '?'}lang=${other.code}" lang="${other.code}" hreflang="${other.code}">${other.name}</a>
           </nav>
+          <div class="actions">
+            <div class="languages" role="group" aria-label="${t().language}">
+              ${(Object.keys(languageNames) as Language[]).map(
+                (code) =>
+                  html`<a
+                    href="${link(code)}"
+                    lang="${code}"
+                    hreflang="${code}"
+                    title="${languageNames[code]}"
+                    aria-label="${languageNames[code]}"
+                    ${code === language() ? html`aria-current="true"` : ''}
+                    >${flags[code]}</a
+                  >`,
+              )}
+            </div>
+            ${canEdit
+              ? html`<a class="button" href="/games/new">${t().newGame}</a>`
+              : html`<a class="login" href="/login">${t().logIn}</a>`}
+          </div>
         </header>
         <main>
           <h1>${title}</h1>

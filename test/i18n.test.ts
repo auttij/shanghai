@@ -61,6 +61,13 @@ test('the language link keeps the page, and cannot lead to another site', async 
   assert.match(await (await get('/rounds?round=2')).text(), /href="\/rounds\?round=2&amp;lang=fi"/)
 })
 
+test('the menu marks the current language', async () => {
+  const page = await (await setup().request('/', { headers: { cookie: 'lang=fi' } })).text()
+  const current = page.match(/<div class="languages"[^]*?<\/div>/)![0].split('<a').filter((a) => a.includes('aria-current'))
+  assert.equal(current.length, 1)
+  assert.match(current[0]!, /aria-label="Suomi"/)
+})
+
 test('errors use the language, and the language link leads back to the game', async () => {
   const app = setup()
   const post = (path: string, body: Record<string, string>, cookie = '') =>
