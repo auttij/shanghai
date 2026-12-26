@@ -1,0 +1,49 @@
+services:
+  shanghai:
+    build: .
+    container_name: shanghai
+    restart: unless-stopped
+    init: true
+    user: "${APP_UID:-1000}:${APP_GID:-1000}"
+    environment:
+      SHANGHAI_PASSCODE: ${SHANGHAI_PASSCODE:?Set SHANGHAI_PASSCODE in .env}
+      BACKUP_DIR: /backups
+    volumes:
+      - ./data:/app/data
+      # If the USB disk is missing, the container does not start. Without this, backups would go to the SD card unnoticed.
+      - type: bind
+        source: ${BACKUP_PATH:-/mnt/usbdisk/shanghai-backups}
+        target: /backups
+        bind:
+          create_host_path: false
+    # Only the Pi itself can open this port. Visitors come through the tunnel.
+    ports:
+      - "127.0.0.1:${HOST_PORT:-3000}:3000"
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    logging: &logging
+      driver: json-file
+      options:
+        max-size: 5m
+        max-file: "2"
+
+  # Starts only with: docker compose --profile tunnel up -d
+  tunnel:
+    image: cloudflare/cloudflared:2026.12.2
+    container_name: shanghai-tunnel
+    profiles: [tunnel]
+    restart: unless-stopped
+    command: tunnel --no-autoupdate run
+    environment:
+      TUNNEL_TOKEN: ${TUNNEL_TOKEN:-}
+    depends_on:
+      - shanghai
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    logging: *logging

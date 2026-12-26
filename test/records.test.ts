@@ -1,0 +1,73 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import type { Game } from '../src/db.ts'
+import { recordSections } from '../src/records.ts'
+
+const IDS: Record<string, number> = { Ann: 1, Bob: 2, Cy: 3 }
+
+function game(number: number, scores: Record<string, number[]>): Game {
+  const players = Object.entries(scores).map(([name, points]) => ({
+    id: IDS[name]!,
+    name,
+    leftAfterRound: points.length < 7 ? points.length : null,
+    scores: points,
+    total: points.reduce((a, b) => a + b, 0),
+  }))
+  return { id: number, number, playedOn: null, status: 'finished', notes: null, players, roundsPlayed: 7 }
+}
+
+const games = [
+  // Bob leads by 50 after round 1, but Ann wins 50 to 60. Cy leaves early with the lowest total.
+  game(1, { Ann: [50, 0, 0, 0, 0, 0, 0], Bob: [0, 10, 10, 10, 10, 10, 10], Cy: [20] }),
+  // Ann and Bob tie at 30.
+  game(2, { Ann: [0, 0, 0, 0, 10, 10, 10], Bob: [10, 10, 10, 0, 0, 0, 0] }),
+  // Bob wins 0 to 70.
+  game(3, { Ann: [10, 10, 10, 10, 10, 10, 10], Bob: [0, 0, 0, 0, 0, 0, 0] }),
+]
+
+function lists(min = 1, top = 10) {
+  const all = recordSections(games, min, top).flatMap((s) => s.lists)
+  return (title: string) =>
+    all.find((l) => l.title === title)!.entries.map((e) => [e.rank, e.name, e.value, e.game, e.toGame ?? e.detail])
+}
+
+test('margins and second place', () => {
+  const get = lists()
+  assert.deepEqual(get('Biggest wins'), [
+    [1, 'Bob', 70, 3, 'ahead of Ann'],
+    [2, 'Ann', 10, 1, 'ahead of Bob'],
+    [3, 'Ann', 0, 2, 'tied with Bob'],
+    [3, 'Bob', 0, 2, 'tied with Ann'],
+  ])
+  assert.deepEqual(get('Lowest second place totals'), [
+    [1, 'Bob', 60, 1, undefined],
+    [2, 'Ann', 70, 3, undefined],
+  ])
+})
+
+test('comebacks and lost leads', () => {
+  const get = lists()
+  assert.deepEqual(get('Biggest comebacks'), [
+    [1, 'Ann', 50, 1, 'after round 1 (33)'],
+    [2, 'Bob', 30, 2, 'after round 3 (SS)'],
+  ])
+  assert.deepEqual(get('Biggest lost leads'), [[1, 'Bob', 50, 1, 'after round 1 (33)']])
+})
+
+test('streaks', () => {
+  const get = lists()
+  assert.deepEqual(get('Most wins in a row'), [
+    [1, 'Ann', 2, 1, 2],
+    [1, 'Bob', 2, 2, 3],
+  ])
+  assert.deepEqual(get('Most games in a row without a win'), [])
+  assert.deepEqual(get('Most rounds won in a row')[0], [1, 'Bob', 7, 3, 'rounds 1 to 7'])
+})
+
+test('filters limit who holds a record, and how many are shown', () => {
+  const holders = (min: number) => new Set(lists(min)('Round 1: 33').map(([, name]) => name))
+  assert.deepEqual(holders(3), new Set(['Ann', 'Bob']), 'Cy has no complete games')
+  assert.deepEqual(holders(4), new Set())
+  assert.equal(lists(1, 2)('All rounds').length, 2)
+  assert.equal(lists()('All rounds')[0]![4], 'round 1 (33)')
+})

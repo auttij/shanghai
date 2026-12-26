@@ -1,0 +1,192 @@
+import { readFileSync } from 'node:fs'
+import type { DatabaseSync } from 'node:sqlite'
+import { Hono } from 'hono'
+import type { Context } from 'hono'
+import { bodyLimit } from 'hono/body-limit'
+import { getCookie, setCookie } from 'hono/cookie'
+import { html } from 'hono/html'
+import { secureHeaders } from 'hono/secure-headers'
+import { createAuth } from './auth.ts'
+import * as store from './db.ts'
+import { InputError } from './db.ts'
+import { ratings } from './ratings.ts'
+import { recordSections } from './records.ts'
+import * as stats from './stats.ts'
+import * as views from './views.ts'
+
+const COOKIE = 'shanghai_session'
+const css = readFileSync(new URL('../public/style.css', import.meta.url), 'utf8')
+
+const chartJs = readFileSync(new URL('../public/chart.js', import.meta.url), 'utf8')
+
+const today = () => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Helsinki' }).format(new Date())
+
+export function createApp(db: DatabaseSync, passcode?: string) {
+  const app = new Hono()
+  const auth = createAuth(passcode)
+  const canEdit = (c: Context) => auth.check(getCookie(c, COOKIE))
+  const page = (c: Context, title: string, body: ReturnType<typeof html>, status: 200 | 400 | 401 | 404 = 200) =>
+    c.html(views.layout(title, canEdit(c), body), status)
+  const findGame = (c: Context) => store.getGame(db, Number(c.req.param('number')))
+  const notFound = (c: Context) => page(c, 'Not found', html`<p>This page does not exist.</p>`, 404)
+
+  app.use(
+    secureHeaders({
+      contentSecurityPolicy: { defaultSrc: ["'self'"], formAction: ["'self'"], frameAncestors: ["'none'"] },
+      // The default, no-referrer, makes browsers send "Origin: null" with forms. The check below needs the origin.
+      referrerPolicy: 'same-origin',
+    }),
+  )
+  app.use(bodyLimit({ maxSize: 64 * 1024 }))
+  app.use(async (c, next) => {
+    if (c.req.method !== 'POST') return next()
+    // Compare hosts only: behind a tunnel, the app sees http while the browser uses https.
+    const origin = c.req.header('origin')
+    if (!origin || !URL.canParse(origin) || new URL(origin).host !== c.req.header('host')) {
+      return c.text('Request from another site refused.', 403)
+    }
+    if (c.req.path !== '/login' && !canEdit(c)) return c.redirect('/login', 303)
+    return next()
+  })
+
+  app.get('/style.css', (c) => c.body(css, 200, { 'Content-Type': 'text/css; charset=utf-8' }))
+
+  app.get('/chart.js', (c) => c.body(chartJs, 200, { 'Content-Type': 'text/javascript; charset=utf-8' }))
+
+  app.get('/', (c) => {
+    const games = store.loadGames(db)
+    const requested = c.req.query('sort') ?? ''
+    const sort: views.Sort = Object.hasOwn(views.SORTS, requested) ? (requested as views.Sort) : 'games'
+    const min = Math.max(1, Number.parseInt(c.req.query('min') ?? '', 10) || 3)
+    const { value } = views.SORTS[sort]
+    const rows = stats
+      .playerStats(games)
+      .filter((s) => s.games >= min)
+      .sort((a, b) => {
+        const [x, y] = [value(a), value(b)]
+        return x === y ? b.games - a.games || a.name.localeCompare(b.name) : x - y
+      })
+    return page(c, 'Players', views.playersPage(rows, sort, min, games.filter((g) => g.status === 'finished').length))
+  })
+
+  app.get('/players/:id', (c) => {
+    const id = Number(c.req.param('id'))
+    const games = store.loadGames(db)
+    const player = stats.playerStats(games).find((s) => s.id === id)
+    if (!player) return notFound(c)
+    const own = games.filter((g) => g.players.some((p) => p.id === id)).reverse()
+    const rated = ratings(games)
+    const ownRating = rated.find((p) => p.id === id)
+    return page(
+      c,
+      player.name,
+      views.playerPage(player, ownRating, rated, stats.headToHead(games, id), stats.roundSummary(games), own),
+    )
+  })
+
+  app.get('/ratings', (c) => {
+    const all = ratings(store.loadGames(db))
+    const chosen = [...new Set((c.req.queries('p') ?? []).filter(Boolean).map(Number))]
+      .flatMap((id) => all.find((p) => p.id === id) ?? [])
+      .slice(0, 3)
+    const mostGames = [...all].sort((a, b) => b.games - a.games).slice(0, 3)
+    return page(c, 'Ratings', views.ratingsPage(all, chosen.length ? chosen : mostGames))
+  })
+
+  app.get('/rounds', (c) => {
+    const games = store.loadGames(db)
+    const players = stats.playerStats(games).filter((s) => s.games >= 5).sort((a, b) => b.games - a.games)
+    return page(c, 'Rounds', views.roundsPage(stats.roundSummary(games), players))
+  })
+
+  app.get('/records', (c) => {
+    const pick = (name: string, allowed: number[]) => {
+      const value = Number(c.req.query(name))
+      return allowed.includes(value) ? value : allowed[0]!
+    }
+    const min = pick('min', views.RECORD_MINS)
+    const top = pick('top', views.RECORD_TOPS)
+    return page(c, 'Records', views.recordsPage(recordSections(store.loadGames(db), min, top), min, top))
+  })
+  app.get('/games', (c) => page(c, 'Games', views.gamesTable(store.loadGames(db).reverse())))
+
+  app.get('/games/new', (c) => {
+    if (!canEdit(c)) return c.redirect('/login', 303)
+    return page(c, 'New game', views.newGamePage(store.listPlayers(db), today()))
+  })
+
+  app.post('/games', async (c) => {
+    const form = await c.req.formData()
+    const chosen = form.getAll('player').map(String)
+    const added = String(form.get('added') ?? '')
+    const date = String(form.get('date') ?? '')
+    try {
+      const number = store.createGame(db, [...chosen, ...added.split(',')], date || null)
+      return c.redirect(`/games/${number}`, 303)
+    } catch (error) {
+      if (!(error instanceof InputError)) throw error
+      return page(c, 'New game', views.newGamePage(store.listPlayers(db), date, error.message, chosen, added), 400)
+    }
+  })
+
+  app.get('/games/:number', (c) => {
+    const game = findGame(c)
+    if (!game) return notFound(c)
+    const edit = Number(c.req.query('edit'))
+    const editRound = Number.isInteger(edit) && edit >= 1 && edit <= game.roundsPlayed ? edit : null
+    return page(c, `Game ${game.number}`, views.gamePage(game, canEdit(c), editRound))
+  })
+
+  /** Runs a change to a game, then shows the game. Input errors are shown on the game page. */
+  const change =
+    (work: (game: store.Game, form: FormData, c: Context) => void) =>
+    async (c: Context) => {
+      const game = findGame(c)
+      if (!game) return notFound(c)
+      const form = await c.req.formData()
+      try {
+        work(game, form, c)
+        return c.redirect(`/games/${game.number}`, 303)
+      } catch (error) {
+        if (!(error instanceof InputError)) throw error
+        const round = Number(c.req.param('round'))
+        const entered = new Map(game.players.map((p) => [p.id, String(form.get(`p${p.id}`) ?? '')]))
+        const editRound = round >= 1 && round <= game.roundsPlayed ? round : null
+        const body = views.gamePage(game, true, editRound, error.message, round ? entered : undefined)
+        return page(c, `Game ${game.number}`, body, 400)
+      }
+    }
+
+  app.post(
+    '/games/:number/rounds/:round',
+    change((game, form, c) => {
+      const points = new Map<number, number>()
+      for (const player of game.players) {
+        const value = String(form.get(`p${player.id}`) ?? '').trim()
+        if (/^\d+$/.test(value)) points.set(player.id, Number(value))
+      }
+      store.saveRound(db, game, Number(c.req.param('round')), points)
+    }),
+  )
+  app.post('/games/:number/left', change((game, form) => store.toggleLeft(db, game, Number(form.get('player')))))
+  app.post('/games/:number/abandon', change((game) => store.abandonGame(db, game)))
+  app.post('/games/:number/date', change((game, form) => store.setDate(db, game, String(form.get('date') ?? '') || null)))
+
+  app.get('/login', (c) => page(c, 'Log in', views.loginPage(auth.enabled)))
+  app.post('/login', async (c) => {
+    const form = await c.req.formData()
+    const result = auth.login(String(form.get('passcode') ?? ''))
+    if ('error' in result) return page(c, 'Log in', views.loginPage(auth.enabled, result.error), 401)
+    setCookie(c, COOKIE, result.token, {
+      httpOnly: true,
+      sameSite: 'Lax',
+      secure: c.req.header('x-forwarded-proto') === 'https',
+      path: '/',
+      maxAge: auth.maxAge,
+    })
+    return c.redirect('/', 303)
+  })
+
+  app.notFound(notFound)
+  return app
+}

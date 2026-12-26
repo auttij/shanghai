@@ -1,0 +1,216 @@
+import { mkdirSync, readFileSync } from 'node:fs'
+import { dirname } from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
+
+/** The target of each round. 3 is three of a kind, S is a straight flush of at least 4 cards. */
+export const TARGETS = ['33', '3S', 'SS', '333', '33S', '3SS', 'SSS'] as const
+export const ROUNDS = TARGETS.length
+
+export type Status = 'in_progress' | 'finished' | 'abandoned'
+
+export type GamePlayer = {
+  id: number
+  name: string
+  leftAfterRound: number | null
+  /** Points by round. Index 0 is round 1. */
+  scores: number[]
+  total: number
+}
+
+export type Game = {
+  id: number
+  number: number
+  playedOn: string | null
+  status: Status
+  notes: string | null
+  players: GamePlayer[]
+  roundsPlayed: number
+}
+
+/** A mistake in the user's input. The message is shown to the user. */
+export class InputError extends Error {}
+
+export function openDb(path: string): DatabaseSync {
+  if (path !== ':memory:') mkdirSync(dirname(path), { recursive: true })
+  const db = new DatabaseSync(path)
+  db.exec('PRAGMA foreign_keys = ON')
+  if (path !== ':memory:') db.exec('PRAGMA journal_mode = WAL')
+  db.exec(readFileSync(new URL('./schema.sql', import.meta.url), 'utf8'))
+  return db
+}
+
+export function transaction<T>(db: DatabaseSync, work: () => T): T {
+  db.exec('BEGIN IMMEDIATE')
+  try {
+    const result = work()
+    db.exec('COMMIT')
+    return result
+  } catch (error) {
+    db.exec('ROLLBACK')
+    throw error
+  }
+}
+
+export function listPlayers(db: DatabaseSync): { id: number; name: string; games: number }[] {
+  return db
+    .prepare(
+      `SELECT p.id, p.name, count(gp.game_id) AS games
+       FROM players p LEFT JOIN game_players gp ON gp.player_id = p.id
+       GROUP BY p.id ORDER BY games DESC, p.name`,
+    )
+    .all() as unknown as { id: number; name: string; games: number }[]
+}
+
+/** All games, oldest first. The data is small, so statistics use this list. */
+export function loadGames(db: DatabaseSync): Game[] {
+  const games = new Map<number, Game>()
+  const gameRows = db
+    .prepare('SELECT id, game_number, played_on, status, notes FROM games ORDER BY game_number')
+    .all() as unknown as {
+    id: number
+    game_number: number
+    played_on: string | null
+    status: Status
+    notes: string | null
+  }[]
+  for (const row of gameRows) {
+    games.set(row.id, {
+      id: row.id,
+      number: row.game_number,
+      playedOn: row.played_on,
+      status: row.status,
+      notes: row.notes,
+      players: [],
+      roundsPlayed: 0,
+    })
+  }
+
+  const playerRows = db
+    .prepare(
+      `SELECT gp.game_id, p.id, p.name, gp.left_after_round
+       FROM game_players gp JOIN players p ON p.id = gp.player_id
+       ORDER BY gp.game_id, gp.position`,
+    )
+    .all() as unknown as { game_id: number; id: number; name: string; left_after_round: number | null }[]
+  const byKey = new Map<string, GamePlayer>()
+  for (const row of playerRows) {
+    const player: GamePlayer = {
+      id: row.id,
+      name: row.name,
+      leftAfterRound: row.left_after_round,
+      scores: [],
+      total: 0,
+    }
+    games.get(row.game_id)!.players.push(player)
+    byKey.set(`${row.game_id}:${row.id}`, player)
+  }
+
+  const scoreRows = db
+    .prepare('SELECT game_id, player_id, round, points FROM scores ORDER BY round')
+    .all() as unknown as { game_id: number; player_id: number; round: number; points: number }[]
+  for (const row of scoreRows) {
+    const player = byKey.get(`${row.game_id}:${row.player_id}`)!
+    player.scores[row.round - 1] = row.points
+    player.total += row.points
+    const game = games.get(row.game_id)!
+    game.roundsPlayed = Math.max(game.roundsPlayed, row.round)
+  }
+  return [...games.values()]
+}
+
+export function getGame(db: DatabaseSync, number: number): Game | undefined {
+  return loadGames(db).find((game) => game.number === number)
+}
+
+export function createGame(db: DatabaseSync, names: string[], playedOn: string | null): number {
+  const clean = names.map((name) => name.trim()).filter(Boolean)
+  if (new Set(clean.map((name) => name.toLowerCase())).size !== clean.length) {
+    throw new InputError('The same player is listed twice.')
+  }
+  if (clean.length < 2) throw new InputError('Choose at least two players.')
+  if (clean.some((name) => name.length > 40)) throw new InputError('A name can have at most 40 characters.')
+  checkDate(playedOn)
+
+  return transaction(db, () => {
+    const { next } = db.prepare('SELECT coalesce(max(game_number), 0) + 1 AS next FROM games').get() as {
+      next: number
+    }
+    const gameId = db
+      .prepare('INSERT INTO games (game_number, played_on) VALUES (?, ?)')
+      .run(next, playedOn).lastInsertRowid
+    clean.forEach((name, position) => {
+      db.prepare('INSERT INTO players (name) VALUES (?) ON CONFLICT DO NOTHING').run(name)
+      const { id } = db.prepare('SELECT id FROM players WHERE name = ?').get(name) as { id: number }
+      db.prepare('INSERT INTO game_players (game_id, player_id, position) VALUES (?, ?, ?)').run(gameId, id, position)
+    })
+    return next
+  })
+}
+
+/** The players who took part in a round. */
+export function activePlayers(game: Game, round: number): GamePlayer[] {
+  return game.players.filter((p) => p.leftAfterRound === null || p.leftAfterRound >= round)
+}
+
+/** Adds the next round, or corrects an earlier one. */
+export function saveRound(db: DatabaseSync, game: Game, round: number, points: Map<number, number>): void {
+  if (game.status === 'abandoned') throw new InputError('This game was abandoned.')
+  if (!Number.isInteger(round) || round < 1 || round > ROUNDS || round > game.roundsPlayed + 1) {
+    throw new InputError('Enter the rounds in order.')
+  }
+  const active = activePlayers(game, round)
+  const values = active.map((p) => points.get(p.id))
+  if (values.some((v) => v === undefined || !Number.isInteger(v) || v < 0 || v > 1000)) {
+    throw new InputError('Enter a whole number from 0 to 1000 for each player.')
+  }
+  if (values.filter((v) => v === 0).length !== 1) {
+    throw new InputError('Exactly one player must have 0 points in a round.')
+  }
+  transaction(db, () => {
+    const save = db.prepare(
+      `INSERT INTO scores (game_id, player_id, round, points) VALUES (?, ?, ?, ?)
+       ON CONFLICT (game_id, player_id, round) DO UPDATE SET points = excluded.points`,
+    )
+    for (const player of active) save.run(game.id, player.id, round, points.get(player.id)!)
+    if (round === ROUNDS) db.prepare(`UPDATE games SET status = 'finished' WHERE id = ?`).run(game.id)
+  })
+}
+
+/** Marks a player as gone after the current round, or brings them back if no round was played since. */
+export function toggleLeft(db: DatabaseSync, game: Game, playerId: number): void {
+  if (game.status !== 'in_progress') throw new InputError('This game is not in progress.')
+  const player = game.players.find((p) => p.id === playerId)
+  if (!player) throw new InputError('This player is not in the game.')
+  let value: number | null = null
+  if (player.leftAfterRound === null) {
+    if (activePlayers(game, game.roundsPlayed + 1).length <= 2) {
+      throw new InputError('At least two players must stay. Abandon the game instead.')
+    }
+    value = game.roundsPlayed
+  } else if (player.leftAfterRound !== game.roundsPlayed) {
+    throw new InputError('This player has missed a round and cannot return.')
+  }
+  db.prepare('UPDATE game_players SET left_after_round = ? WHERE game_id = ? AND player_id = ?').run(
+    value,
+    game.id,
+    playerId,
+  )
+}
+
+export function abandonGame(db: DatabaseSync, game: Game): void {
+  if (game.status !== 'in_progress') throw new InputError('This game is not in progress.')
+  db.prepare(`UPDATE games SET status = 'abandoned' WHERE id = ?`).run(game.id)
+}
+
+export function setDate(db: DatabaseSync, game: Game, playedOn: string | null): void {
+  checkDate(playedOn)
+  db.prepare('UPDATE games SET played_on = ? WHERE id = ?').run(playedOn, game.id)
+}
+
+function checkDate(date: string | null): void {
+  if (date === null) return
+  const parsed = new Date(`${date}T00:00:00Z`)
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(+parsed) || parsed.toISOString().slice(0, 10) !== date) {
+    throw new InputError('Enter the date as YYYY-MM-DD.')
+  }
+}
