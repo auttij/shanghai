@@ -140,12 +140,13 @@ export function createApp(db: DatabaseSync, passcodes: Passcodes = {}) {
   })
 
   app.get('/ratings', (c) => {
-    const all = ratings(store.loadGames(db))
+    const { games, count } = chosenGames(c)
+    const all = ratings(games)
     const chosen = [...new Set((c.req.queries('p') ?? []).filter(Boolean).map(Number))]
       .flatMap((id) => all.find((p) => p.id === id) ?? [])
       .slice(0, 3)
     const mostGames = [...all].sort((a, b) => b.games - a.games).slice(0, 3)
-    return page(c, t().ratings, views.ratingsPage(all, chosen.length ? chosen : mostGames))
+    return page(c, t().ratings, views.ratingsPage(all, chosen.length ? chosen : mostGames, count))
   })
 
   app.get('/rounds', (c) => {

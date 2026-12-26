@@ -84,6 +84,8 @@ const en = {
   howItWorks: 'How it works',
   ratingHelp: (start: number, certain: number) =>
     `everyone starts at ${start}. Each game counts as a match against every opponent in it. You gain more when you beat a player with a higher rating. Only the order matters, not the points. A question mark means fewer than ${certain} games, so the rating is uncertain and has no rank.`,
+  ratingCount: (players: number) =>
+    `These ratings come only from games with ${players} players. The other pages show the rating from all games.`,
   fairHelp:
     'your wins divided by the wins you would get if every player had an equal chance. 1.00× is average. 1.50× means 50% more wins than chance.',
   others: 'Others',
@@ -358,6 +360,8 @@ const fi: Strings = {
   howItWorks: 'Näin se toimii',
   ratingHelp: (start, certain) =>
     `kaikki aloittavat luvusta ${start}. Jokainen peli lasketaan otteluna jokaista vastustajaa vastaan. Vahvemman pelaajan voittamisesta saa enemmän. Vain järjestys ratkaisee, eivät pisteet. Kysymysmerkki tarkoittaa, että pelejä on alle ${certain}. Silloin luku on epävarma eikä pelaajalla ole sijoitusta.`,
+  ratingCount: (players) =>
+    `Nämä vahvuusluvut tulevat vain peleistä, joissa on ${players} pelaajaa. Muilla sivuilla on kaikkien pelien vahvuusluku.`,
   fairHelp:
     'voittojesi määrä jaettuna sillä, montako voittoa saisit, jos kaikilla olisi yhtä suuri mahdollisuus. 1,00× on keskitaso. 1,50× tarkoittaa 50 % enemmän voittoja kuin sattumalta.',
   others: 'Muut',

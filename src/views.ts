@@ -191,12 +191,15 @@ export function playersPage(stats: PlayerStats[], sort: Sort, min: number, total
 const ratingText = (p: PlayerRating) => `${Math.round(p.rating)}${p.games < CERTAIN_GAMES ? '?' : ''}`
 const timesChance = (p: PlayerRating) => `${num(p.wins / p.expectedWins, 2)}×`
 
-export function ratingsPage(all: PlayerRating[], shown: PlayerRating[]) {
+export function ratingsPage(all: PlayerRating[], shown: PlayerRating[], count: CountChoice) {
   const certain = all.filter((p) => p.games >= CERTAIN_GAMES)
   const uncertain = all.filter((p) => p.games < CERTAIN_GAMES)
   const byName = [...all].sort((a, b) => a.name.localeCompare(b.name))
   return html`
+    ${countFilter(count, '/ratings', shown.map((p) => `p=${p.id}`).join('&'))}
+    ${count.current === null ? '' : html`<p>${t().ratingCount(count.current)}</p>`}
     <form class="compare" method="get" action="/ratings">
+      ${count.current === null ? '' : html`<input type="hidden" name="players" value="${count.current}" />`}
       ${[0, 1, 2].map(
         (i) =>
           html`<label
