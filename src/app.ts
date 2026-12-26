@@ -9,7 +9,7 @@ import { secureHeaders } from 'hono/secure-headers'
 import { createAuth } from './auth.ts'
 import * as store from './db.ts'
 import { InputError } from './db.ts'
-import { placingStats } from './placing.ts'
+import { markToSave, placingStats } from './placing.ts'
 import { ratings } from './ratings.ts'
 import { recordSections } from './records.ts'
 import * as stats from './stats.ts'
@@ -19,6 +19,7 @@ const COOKIE = 'shanghai_session'
 const css = readFileSync(new URL('../public/style.css', import.meta.url), 'utf8')
 
 const chartJs = readFileSync(new URL('../public/chart.js', import.meta.url), 'utf8')
+const entryJs = readFileSync(new URL('../public/entry.js', import.meta.url), 'utf8')
 
 const today = () => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Helsinki' }).format(new Date())
 
@@ -52,6 +53,7 @@ export function createApp(db: DatabaseSync, passcode?: string) {
 
   app.get('/style.css', (c) => c.body(css, 200, { 'Content-Type': 'text/css; charset=utf-8' }))
 
+  app.get('/entry.js', (c) => c.body(entryJs, 200, { 'Content-Type': 'text/javascript; charset=utf-8' }))
   app.get('/chart.js', (c) => c.body(chartJs, 200, { 'Content-Type': 'text/javascript; charset=utf-8' }))
 
   app.get('/', (c) => {
@@ -149,6 +151,13 @@ export function createApp(db: DatabaseSync, passcode?: string) {
     return page(c, `Game ${game.number}`, views.gamePage(game, canEdit(c), editRound))
   })
 
+  /** The "Placed" boxes, or undefined if the browser did not show them. */
+  const readChoices = (game: store.Game, form: FormData) => {
+    if (form.get('marked') !== '1') return undefined
+    const checked = new Set(form.getAll('placed').map(Number))
+    return new Map(game.players.map((p) => [p.id, checked.has(p.id)]))
+  }
+
   /** Runs a change to a game, then shows the game. Input errors are shown on the game page. */
   const change =
     (work: (game: store.Game, form: FormData, c: Context) => void) =>
@@ -164,7 +173,7 @@ export function createApp(db: DatabaseSync, passcode?: string) {
         const round = Number(c.req.param('round'))
         const entered = new Map(game.players.map((p) => [p.id, String(form.get(`p${p.id}`) ?? '')]))
         const editRound = round >= 1 && round <= game.roundsPlayed ? round : null
-        const body = views.gamePage(game, true, editRound, error.message, round ? entered : undefined)
+        const body = views.gamePage(game, true, editRound, error.message, round ? entered : undefined, readChoices(game, form))
         return page(c, `Game ${game.number}`, body, 400)
       }
     }
@@ -177,7 +186,12 @@ export function createApp(db: DatabaseSync, passcode?: string) {
         const value = String(form.get(`p${player.id}`) ?? '').trim()
         if (/^\d+$/.test(value)) points.set(player.id, Number(value))
       }
-      store.saveRound(db, game, Number(c.req.param('round')), points)
+      const round = Number(c.req.param('round'))
+      const choices = readChoices(game, form)
+      const marks = new Map(
+        game.players.map((p) => [p.id, markToSave(p, round, points.get(p.id) ?? 0, choices?.get(p.id))]),
+      )
+      store.saveRound(db, game, round, points, marks)
     }),
   )
   app.post('/games/:number/left', change((game, form) => store.toggleLeft(db, game, Number(form.get('player')))))

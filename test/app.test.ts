@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { test } from 'node:test'
 import { createApp } from '../src/app.ts'
-import { getGame, openDb } from '../src/db.ts'
+import { createGame, getGame, openDb } from '../src/db.ts'
 import { playerStats, winners } from '../src/stats.ts'
 
 function setup() {
@@ -82,4 +85,53 @@ test('a full game, with a player who leaves early and a tie', async () => {
   assert.doesNotMatch(text, /<b>Cy/)
   assert.equal((await get(`/players/${ann}`)).status, 200)
   assert.equal((await get(`/players/${cy}`)).status, 200)
+})
+
+test('placed marks are saved with the round, and can be changed', async () => {
+  const { db, post, get, login } = setup()
+  await login()
+  await post('/games', { added: 'Ann, Bob, Cy', date: '2026-12-26' })
+  const [ann, bob, cy] = getGame(db, 1)!.players.map((p) => p.id)
+  const save = (bobPoints: string, placed: (number | undefined)[]) =>
+    post('/games/1/rounds/1', [
+      ['marked', '1'],
+      [`p${ann}`, '0'],
+      [`p${bob}`, bobPoints],
+      [`p${cy}`, '90'],
+      ...placed.map((id): [string, string] => ['placed', String(id)]),
+    ])
+  const marks = () => getGame(db, 1)!.players.map((p) => p.placed[0])
+
+  assert.equal((await save('48', [])).status, 303)
+  assert.deepEqual(marks(), [null, false, false])
+  const { text } = await get('/games/1')
+  assert.match(text, /not placed/)
+  assert.match(text, /Lappu & Loppu:<\/strong> Ann, round 1/)
+
+  assert.equal((await save('48', [bob])).status, 303)
+  assert.deepEqual(marks(), [null, true, false])
+  assert.doesNotMatch((await get('/games/1')).text, /Lappu & Loppu:/)
+
+  // Two players with 0: the corrected box is kept, and the others still follow the points.
+  const failed = await save('0', [cy])
+  assert.equal(failed.status, 400)
+  const page = await failed.text()
+  assert.match(page, new RegExp(`value="${cy}"[^>]*data-chosen="true"[^>]*checked`))
+  assert.match(page, new RegExp(`value="${bob}"[^>]*data-chosen="false"`))
+})
+
+test('an old database gets the new column', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'shanghai-'))
+  try {
+    const old = openDb(join(dir, 'old.db'))
+    createGame(old, ['Ann', 'Bob'], null)
+    old.exec('ALTER TABLE scores DROP COLUMN placed')
+    old.exec('INSERT INTO scores (game_id, player_id, round, points) VALUES (1, 1, 1, 0), (1, 2, 1, 48)')
+    old.close()
+    const db = openDb(join(dir, 'old.db'))
+    assert.deepEqual(getGame(db, 1)!.players.map((p) => [p.scores[0], p.placed[0]]), [[0, null], [48, null]])
+    db.close()
+  } finally {
+    rmSync(dir, { recursive: true })
+  }
 })

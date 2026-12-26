@@ -1,9 +1,9 @@
-import type { Game } from './db.ts'
+import type { Game, GamePlayer } from './db.ts'
 import { ROUNDS } from './db.ts'
 import { finished } from './stats.ts'
 
 /**
- * The scores do not say if a player placed their cards, so this is an estimate.
+ * New games record if a player placed their cards. For old games, it is estimated from the points.
  *
  * Cards are worth 2 to 13 (2 to K), an ace is 21, and the joker (2 of clubs) is 21. A player who has not placed
  * holds 11, 13, 15 or 17 cards, and 2 more in round 7. A player who placed has a few cards left.
@@ -15,7 +15,24 @@ import { finished } from './stats.ts'
  */
 export const PLACED_MAX = 55
 
-export const placed = (points: number) => points <= PLACED_MAX
+export const estimatePlaced = (points: number) => points <= PLACED_MAX
+
+/** Only for rounds that the player took part in. */
+export function hasPlaced(player: GamePlayer, round: number): boolean {
+  const points = player.scores[round - 1]!
+  return points === 0 || (player.placed[round - 1] ?? estimatePlaced(points))
+}
+
+/**
+ * What to save for one player. `choice` is undefined if the browser did not show the boxes.
+ * A correction of an old round does not turn an unchanged estimate into a fact.
+ */
+export function markToSave(player: GamePlayer, round: number, points: number, choice?: boolean): boolean | null {
+  if (points === 0) return null
+  const before = player.placed[round - 1]
+  if (choice === undefined) return player.scores[round - 1] === points ? (before ?? null) : null
+  return before === null && choice === estimatePlaced(points) ? null : choice
+}
 
 export type LappuLoppu = { game: Game; round: number; playerId: number; name: string; othersPoints: number }
 
@@ -28,7 +45,7 @@ export function lappuLoppu(game: Game): LappuLoppu[] {
     })
     const winner = inRound.find((x) => x.points === 0)
     const others = inRound.filter((x) => x !== winner)
-    if (!winner || !others.length || others.some((x) => placed(x.points))) return []
+    if (!winner || !others.length || others.some((x) => hasPlaced(x.p, round))) return []
     const othersPoints = others.reduce((sum, x) => sum + x.points, 0)
     return [{ game, round, playerId: winner.p.id, name: winner.p.name, othersPoints }]
   })
@@ -54,7 +71,7 @@ export function placingStats(allGames: Game[]): PlacingStats[] {
         data.set(p.id, entry)
       }
       if (p.leftAfterRound === null) entry.games++
-      p.scores.forEach((points, i) => entry.rounds[i]!.push(placed(points)))
+      p.scores.forEach((_, i) => entry.rounds[i]!.push(hasPlaced(p, i + 1)))
     }
     for (const found of lappuLoppu(game)) data.get(found.playerId)!.lappuLoppu++
   }

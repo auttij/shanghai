@@ -1,6 +1,6 @@
 import { html } from 'hono/html'
 import type { Game } from './db.ts'
-import { PLACED_MAX, placed } from './placing.ts'
+import { hasPlaced, PLACED_MAX } from './placing.ts'
 import { finished } from './stats.ts'
 
 const WIDTH = 960
@@ -13,7 +13,7 @@ export function scoreDots(allGames: Game[], round: number) {
   const scores = finished(allGames).flatMap((game) =>
     game.players.flatMap((p) => {
       const points = p.scores[round - 1]
-      return points ? [{ points, name: p.name, game: game.number }] : []
+      return points ? [{ points, name: p.name, game: game.number, placed: hasPlaced(p, round) }] : []
     }),
   )
   if (!scores.length) return html`<p>No scores yet.</p>`
@@ -32,7 +32,7 @@ export function scoreDots(allGames: Game[], round: number) {
     })
   const size = RADIUS * 2 + 1
   const base = 40 + Math.max(...columns.values()) * size
-  const under = scores.filter((s) => placed(s.points)).length
+  const under = scores.filter((s) => s.placed).length
   const cut = x(PLACED_MAX + 1)
 
   return html`<figure class="chart" data-dots>
@@ -45,8 +45,8 @@ export function scoreDots(allGames: Game[], round: number) {
         <svg
           viewBox="0 0 ${WIDTH} ${base + 28}"
           role="img"
-          aria-label="Scores in round ${round}. ${under} scores are ${PLACED_MAX} or less, and ${scores.length -
-          under} are higher."
+          aria-label="Scores in round ${round}. ${under} players placed their cards, and ${scores.length -
+          under} did not."
         >
           <line class="grid" x1="${LEFT}" x2="${RIGHT}" y1="${base}" y2="${base}" />
           ${Array.from({ length: max / 20 + 1 }, (_, i) => i * 20).map(
@@ -57,7 +57,7 @@ export function scoreDots(allGames: Game[], round: number) {
           ${stacked.map(
             (s) =>
               html`<circle
-                class="${placed(s.points) ? 's1' : 's2'}"
+                class="${s.placed ? 's1' : 's2'}"
                 cx="${s.cx.toFixed(1)}"
                 cy="${base - RADIUS - 1 - s.level * size}"
                 r="${RADIUS}"

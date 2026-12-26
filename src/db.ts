@@ -14,6 +14,8 @@ export type GamePlayer = {
   leftAfterRound: number | null
   /** Points by round. Index 0 is round 1. */
   scores: number[]
+  /** By round: true or false if somebody recorded it, null if it must be estimated. See placing.ts. */
+  placed: (boolean | null)[]
   total: number
 }
 
@@ -36,6 +38,11 @@ export function openDb(path: string): DatabaseSync {
   db.exec('PRAGMA foreign_keys = ON')
   if (path !== ':memory:') db.exec('PRAGMA journal_mode = WAL')
   db.exec(readFileSync(new URL('./schema.sql', import.meta.url), 'utf8'))
+  // Databases from before 2026-12-26 do not have this column.
+  const columns = db.prepare('PRAGMA table_info(scores)').all()
+  if (!columns.some((column) => column.name === 'placed')) {
+    db.exec('ALTER TABLE scores ADD COLUMN placed INTEGER CHECK (placed IN (0, 1))')
+  }
   return db
 }
 
@@ -99,6 +106,7 @@ export function loadGames(db: DatabaseSync): Game[] {
       name: row.name,
       leftAfterRound: row.left_after_round,
       scores: [],
+      placed: [],
       total: 0,
     }
     games.get(row.game_id)!.players.push(player)
@@ -106,11 +114,18 @@ export function loadGames(db: DatabaseSync): Game[] {
   }
 
   const scoreRows = db
-    .prepare('SELECT game_id, player_id, round, points FROM scores ORDER BY round')
-    .all() as unknown as { game_id: number; player_id: number; round: number; points: number }[]
+    .prepare('SELECT game_id, player_id, round, points, placed FROM scores ORDER BY round')
+    .all() as unknown as {
+    game_id: number
+    player_id: number
+    round: number
+    points: number
+    placed: number | null
+  }[]
   for (const row of scoreRows) {
     const player = byKey.get(`${row.game_id}:${row.player_id}`)!
     player.scores[row.round - 1] = row.points
+    player.placed[row.round - 1] = row.placed === null ? null : row.placed === 1
     player.total += row.points
     const game = games.get(row.game_id)!
     game.roundsPlayed = Math.max(game.roundsPlayed, row.round)
@@ -153,7 +168,13 @@ export function activePlayers(game: Game, round: number): GamePlayer[] {
 }
 
 /** Adds the next round, or corrects an earlier one. */
-export function saveRound(db: DatabaseSync, game: Game, round: number, points: Map<number, number>): void {
+export function saveRound(
+  db: DatabaseSync,
+  game: Game,
+  round: number,
+  points: Map<number, number>,
+  placed = new Map<number, boolean | null>(),
+): void {
   if (game.status === 'abandoned') throw new InputError('This game was abandoned.')
   if (!Number.isInteger(round) || round < 1 || round > ROUNDS || round > game.roundsPlayed + 1) {
     throw new InputError('Enter the rounds in order.')
@@ -168,10 +189,13 @@ export function saveRound(db: DatabaseSync, game: Game, round: number, points: M
   }
   transaction(db, () => {
     const save = db.prepare(
-      `INSERT INTO scores (game_id, player_id, round, points) VALUES (?, ?, ?, ?)
-       ON CONFLICT (game_id, player_id, round) DO UPDATE SET points = excluded.points`,
+      `INSERT INTO scores (game_id, player_id, round, points, placed) VALUES (?, ?, ?, ?, ?)
+       ON CONFLICT (game_id, player_id, round) DO UPDATE SET points = excluded.points, placed = excluded.placed`,
     )
-    for (const player of active) save.run(game.id, player.id, round, points.get(player.id)!)
+    for (const player of active) {
+      const mark = placed.get(player.id) ?? null
+      save.run(game.id, player.id, round, points.get(player.id)!, mark === null ? null : Number(mark))
+    }
     if (round === ROUNDS) db.prepare(`UPDATE games SET status = 'finished' WHERE id = ?`).run(game.id)
   })
 }

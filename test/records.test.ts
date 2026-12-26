@@ -11,6 +11,7 @@ function game(number: number, scores: Record<string, number[]>): Game {
     name,
     leftAfterRound: points.length < 7 ? points.length : null,
     scores: points,
+    placed: [],
     total: points.reduce((a, b) => a + b, 0),
   }))
   return { id: number, number, playedOn: null, status: 'finished', notes: null, players, roundsPlayed: 7 }

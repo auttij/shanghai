@@ -10,6 +10,7 @@ function game(number: number, totals: Record<number, number>): Game {
     name: `P${id}`,
     leftAfterRound: total < 0 ? 1 : null,
     scores: [],
+    placed: [],
     total: Math.abs(total),
   }))
   return { id: number, number, playedOn: null, status: 'finished', notes: null, players, roundsPlayed: 7 }

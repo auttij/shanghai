@@ -51,8 +51,12 @@ dd { margin: 0; font-size: 1.5rem; font-weight: 700; }
 form { display: grid; gap: 1rem; justify-items: start; max-width: 32rem; margin: 1rem 0; }
 form h2 { margin: 0; }
 .card { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 1rem; }
-.score { display: flex; justify-content: space-between; align-items: center; width: 100%; }
-.score input { width: 7rem; text-align: right; }
+.score { display: flex; gap: 1rem; align-items: center; width: 100%; }
+.score > label:first-child { flex: 1; }
+label.placed { padding: 0.5rem 0; }
+.placed { margin: 0; }
+form:not(.ready) .placed { display: none; }
+.score input[inputmode] { width: 7rem; text-align: right; }
 .choices { display: grid; grid-template-columns: repeat(auto-fill, minmax(8rem, 1fr)); }
 .choices label { padding: 0.4rem 0; }
 fieldset { width: 100%; border: 1px solid var(--line); border-radius: 8px; }

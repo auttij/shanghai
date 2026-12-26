@@ -4,7 +4,7 @@ import type { Game } from './db.ts'
 import { activePlayers, ROUNDS, TARGETS } from './db.ts'
 import { scoreDots } from './dots.ts'
 import type { PlacingStats } from './placing.ts'
-import { lappuLoppu, PLACED_MAX } from './placing.ts'
+import { estimatePlaced, hasPlaced, lappuLoppu, PLACED_MAX } from './placing.ts'
 import type { PlayerRating } from './ratings.ts'
 import { CERTAIN_GAMES, START } from './ratings.ts'
 import type { RecordSection } from './records.ts'
@@ -41,6 +41,7 @@ export function layout(title: string, canEdit: boolean, body: Html | Html[]) {
         <title>${title} | Shanghai</title>
         <link rel="stylesheet" href="/style.css" />
         <script src="/chart.js" defer></script>
+        <script src="/entry.js" defer></script>
       </head>
       <body>
         <header>
@@ -323,7 +324,7 @@ export function gamesTable(games: Game[]) {
   </div>`
 }
 
-export function gamePage(game: Game, canEdit: boolean, editRound: number | null, error?: string, entered?: Map<number, string>) {
+export function gamePage(game: Game, canEdit: boolean, editRound: number | null, error?: string, entered?: Map<number, string>, choices?: Map<number, boolean>) {
   const won = new Set(winners(game).map((p) => p.id))
   const formRound = editRound ?? (game.status === 'in_progress' ? game.roundsPlayed + 1 : null)
   const special = lappuLoppu(game)
@@ -360,7 +361,11 @@ export function gamePage(game: Game, canEdit: boolean, editRound: number | null,
                 </th>
                 ${game.players.map((p) => {
                   const points = p.scores[r - 1]
-                  return html`<td class="${points === 0 ? 'zero' : ''}">${points ?? '-'}</td>`
+                  // Say it only when it is not what the points suggest.
+                  const surprise = points !== undefined && hasPlaced(p, r) !== estimatePlaced(points)
+                  return html`<td class="${points === 0 ? 'zero' : ''}">
+                    ${surprise ? html`<small>${hasPlaced(p, r) ? 'placed' : 'not placed'}</small> ` : ''}${points ?? '-'}
+                  </td>`
                 })}
               </tr>`,
           )}
@@ -378,23 +383,41 @@ export function gamePage(game: Game, canEdit: boolean, editRound: number | null,
       .filter((p) => p.leftAfterRound !== null)
       .map((p) => html`<p>${p.name} left after round ${p.leftAfterRound}.</p>`)}
     ${editable && formRound
-      ? html`<form method="post" action="/games/${game.number}/rounds/${formRound}" class="card">
+      ? html`<form method="post" action="/games/${game.number}/rounds/${formRound}" class="card" data-placed-limit="${PLACED_MAX}">
           <h2>${editRound ? `Correct round ${formRound}` : `Round ${formRound}`}</h2>
           <p class="goal">${targetText(formRound)}</p>
-          ${activePlayers(game, formRound).map(
-            (p) =>
-              html`<label class="score"
-                >${p.name}
-                <input
-                  type="text"
-                  inputmode="numeric"
-                  pattern="[0-9]+"
-                  autocomplete="off"
-                  required
-                  name="p${p.id}"
-                  value="${entered?.get(p.id) ?? (editRound ? (p.scores[formRound - 1] ?? '') : '')}"
-              /></label>`,
-          )}
+          <input type="hidden" name="marked" value="" />
+          ${activePlayers(game, formRound).map((p) => {
+            const mark = choices ? choices.get(p.id) : editRound ? p.placed[formRound - 1] : null
+            const points = entered?.get(p.id) ?? (editRound ? (p.scores[formRound - 1] ?? '') : '')
+            // The box follows the points, unless somebody chose something else than the estimate.
+            const chosen = typeof mark === 'boolean' && Number(points) > 0 && mark !== estimatePlaced(Number(points))
+            return html`<div class="score">
+              <label for="p${p.id}">${p.name}</label>
+              <input
+                type="text"
+                inputmode="numeric"
+                pattern="[0-9]+"
+                autocomplete="off"
+                required
+                id="p${p.id}"
+                name="p${p.id}"
+                value="${points}"
+              />
+              <label class="placed"
+                ><input
+                  type="checkbox"
+                  name="placed"
+                  value="${p.id}"
+                  aria-label="${p.name} placed their cards"
+                  data-chosen="${String(chosen)}"
+                  ${mark ? 'checked' : ''}
+                />
+                Placed</label
+              >
+            </div>`
+          })}
+          <p class="placed"><small>“Placed” is suggested from the points. Change it if it is wrong.</small></p>
           <button>Save round</button>
           ${editRound ? html`<a href="/games/${game.number}">Cancel</a>` : ''}
         </form>`
@@ -497,8 +520,8 @@ export function roundsPage(
     ${scoreDots(games, round)}
     <h2>Cards placed</h2>
     <p>
-      How often each player placed their cards, estimated from the scores: ${PLACED_MAX} points or less counts as placed.
-      Rounds 1 to 3 are less certain, because the gap in the scores is less clear. Lappu & Loppu means that the player
+      How often each player placed their cards. If nobody recorded it, it is estimated from the score: ${PLACED_MAX}
+      points or less counts as placed. In rounds 1 to 3, the estimate is less certain, because the gap in the scores is less clear. Lappu & Loppu means that the player
       ended the round before anyone else placed their cards.
     </p>
     <div class="scroll">
