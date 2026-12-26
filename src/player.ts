@@ -7,9 +7,10 @@ import { placingStats } from './placing.ts'
 import { ratings } from './ratings.ts'
 import { card, columnChart, empty, totalsChart } from './record-charts.ts'
 import { playerRecords } from './records.ts'
-import { finished, headToHead, places, playerStats, roundSummary, stayed, winners, withPlayers } from './stats.ts'
+import type { Result } from './stats.ts'
+import { finished, headToHead, playerResults, playerStats, roundSummary, stayed, winners, withPlayers } from './stats.ts'
 import type { CountChoice } from './views.ts'
-import { ACCOLADE_TOP, countFilter, gamesTable, num, percent, PLAYER_COUNTS, ratingText, timesChance } from './views.ts'
+import { ACCOLADE_TOP, countFilter, gamesTable, num, percent, placeSquares, PLAYER_COUNTS, ratingText, timesChance } from './views.ts'
 
 type Html = ReturnType<typeof html>
 const LATEST_GAMES = 30
@@ -25,10 +26,7 @@ export function playerPage(id: number, games: Game[], count: CountChoice) {
   const rated = ratings(games)
   const rating = rated.find((p) => p.id === id)
   const placing = placingStats(games).find((p) => p.id === id)!
-  const results = finished(own).flatMap((game) => {
-    const place = places(game).get(id)
-    return place ? [{ game: game.number, place, total: game.players.find((p) => p.id === id)!.total }] : []
-  })
+  const results = playerResults(own, id)
   const placeCount = (place: number) => results.filter((r) => r.place === place).length
   /** A total, with a link to the first game that had it. */
   const total = (value: number | null) => {
@@ -75,22 +73,13 @@ export function playerPage(id: number, games: Game[], count: CountChoice) {
   `
 }
 
-/** The place in each of the latest games. Each one is a link to the game. */
-const latestGames = (results: { game: number; place: number; total: number }[]) =>
+/** The place in each of the latest games. */
+const latestGames = (results: Result[]) =>
   html`<h2>${t().profile.latest}</h2>
     <p><small>${t().profile.latestAbout(LATEST_GAMES)}</small></p>
     <figure class="chart" data-tips>
       <div class="plot latest">
-        ${results.map((r) => {
-          const text = t().profile.gameTip(r.game, r.place, r.total)
-          return html`<a
-            href="/games/${r.game}"
-            class="${r.place <= 3 ? `medal-${r.place}` : ''}"
-            aria-label="${text}"
-            data-tip="${text}"
-            >${r.place}</a
-          >`
-        })}
+        ${placeSquares(results)}
         <div class="tip" role="status" hidden></div>
       </div>
     </figure>`

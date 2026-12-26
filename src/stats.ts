@@ -56,6 +56,15 @@ export function places(game: Game): Map<number, number> {
   return new Map(players.map((p) => [p.id, players.filter((other) => other.total < p.total).length + 1]))
 }
 
+export type Result = { game: number; place: number; total: number }
+
+/** The place and total of one player in each finished game that they completed. */
+export const playerResults = (games: Game[], id: number): Result[] =>
+  finished(games).flatMap((game) => {
+    const place = places(game).get(id)
+    return place ? [{ game: game.number, place, total: game.players.find((p) => p.id === id)!.total }] : []
+  })
+
 export function playerStats(allGames: Game[]): PlayerStats[] {
   const data = new Map<number, { name: string; totals: number[]; wins: number; rounds: number[][] }>()
   for (const game of finished(allGames)) {

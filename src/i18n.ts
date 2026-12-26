@@ -50,6 +50,11 @@ const en = {
 
   // Players page
   finishedGames: (n: number) => `${n} finished games. The lowest total wins.`,
+  newestGame: 'Newest game',
+  gameNow: 'Game in progress',
+  latestPlaces: 'Latest',
+  rankingHelp: (games: number) =>
+    `“Latest” shows the places in up to ${games} latest games, the newest last. Click a heading to change the order. The green numbers are the best of these players.`,
   minGamesBefore: 'Show players with at least',
   minGamesAfter: 'games',
   sorts: {
@@ -353,6 +358,11 @@ const fi: Strings = {
   countAria: (players, games) => `${players} pelaajaa, pelejä ${games}`,
 
   finishedGames: (n) => `${n} pelattua peliä. Pienin pistemäärä voittaa.`,
+  newestGame: 'Uusin peli',
+  gameNow: 'Peli kesken',
+  latestPlaces: 'Viimeksi',
+  rankingHelp: (games) =>
+    `”Viimeksi” näyttää sijat enintään ${games} viimeisimmässä pelissä, uusin viimeisenä. Vaihda järjestystä otsikosta. Vihreät luvut ovat näiden pelaajien parhaat.`,
   minGamesBefore: 'Näytä pelaajat, joilla on vähintään',
   minGamesAfter: 'peliä',
   sorts: {

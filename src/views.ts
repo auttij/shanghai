@@ -14,8 +14,8 @@ import { CERTAIN_GAMES, START } from './ratings.ts'
 import { gameRace, seatSlots } from './record-charts.ts'
 import type { Accolade, RecordList, RecordSection } from './records.ts'
 import { runningTotal } from './records.ts'
-import type { headToHead, PlayerStats, roundSummary } from './stats.ts'
-import { finished, places, winners, withPlayers } from './stats.ts'
+import type { PlayerStats, Result, roundSummary } from './stats.ts'
+import { finished, places, playerResults, winners, withPlayers } from './stats.ts'
 
 type Html = ReturnType<typeof html>
 const rounds = Array.from({ length: ROUNDS }, (_, i) => i + 1)
@@ -141,22 +141,68 @@ export function countFilter({ current, all }: CountChoice, path: string, query =
   </div>`
 }
 
-export function playersPage(stats: PlayerStats[], sort: Sort, min: number, totalGames: number, count: CountChoice) {
+/** A square with the place in each game. Each one is a link to the game. `title` is for places without the tooltip of public/chart.js. */
+export const placeSquares = (results: Result[], title = false) =>
+  results.map((r) => {
+    const text = t().profile.gameTip(r.game, r.place, r.total)
+    return html`<a
+      href="/games/${r.game}"
+      class="${r.place <= 3 ? `medal-${r.place}` : ''}"
+      aria-label="${text}"
+      ${title ? html`title="${text}"` : html`data-tip="${text}"`}
+      >${r.place}</a
+    >`
+  })
+
+/** The sorts where the first player is the best one. The best number of these columns is highlighted. */
+const GOOD_SORTS: Sort[] = ['wins', 'winRate', 'average', 'best', 'roundWins', 'roundWinRate']
+const LATEST_PLACES = 5
+
+/** The newest game, with its results. */
+function newestGame(games: Game[]) {
+  const game = games.findLast((g) => g.status !== 'abandoned')
+  if (!game) return ''
+  return html`<div class="card newest">
+    <strong>${game.status === 'in_progress' ? t().gameNow : t().newestGame}: <a href="/games/${game.number}">#${game.number}</a></strong>
+    <span>${results(game)}</span>
+  </div>`
+}
+
+/** `games` are the chosen games. `stats` are the players to show, in order. */
+export function playersPage(stats: PlayerStats[], sort: Sort, min: number, games: Game[], count: CountChoice) {
+  const value = SORTS[sort]
+  const cells: Record<Sort, (s: PlayerStats) => string | number> = {
+    games: (s) => s.games,
+    wins: (s) => s.wins,
+    winRate: (s) => percent(s.winRate),
+    average: (s) => num(s.average),
+    deviation: (s) => num(s.deviation),
+    best: (s) => num(s.best),
+    worst: (s) => num(s.worst),
+    roundWins: (s) => s.roundWins,
+    roundWinRate: (s) => percent(s.roundWinRate),
+    worstRound: (s) => s.worstRound,
+  }
+  const best = new Map(GOOD_SORTS.map((key) => [key, Math.min(...stats.map(SORTS[key]))]))
+  const query = count.current === null ? '' : `?players=${count.current}`
   return html`
     ${countFilter(count, '/', `sort=${sort}&min=${min}`)}
-    <p>${t().finishedGames(totalGames)}</p>
+    ${newestGame(games)}
+    <p>${t().finishedGames(finished(games).length)}</p>
     <p class="filters">
       ${t().minGamesBefore}
       ${[1, 3, 5, 10].map(
-        (n) => html`<a href="/?sort=${sort}&min=${n}${keepCount(count)}" ${n === min ? html`aria-current="true"` : ''}>${n}</a> `,
+        (n) =>
+          html`<a href="/?sort=${sort}&min=${n}${keepCount(count)}" ${n === min ? html`aria-current="true"` : ''}>${n}</a> `,
       )}
       ${t().minGamesAfter}
     </p>
     <div class="scroll">
-      <table>
+      <table class="ranking">
         <thead>
           <tr>
             <th scope="col">${t().player}</th>
+            <th scope="col">${t().latestPlaces}</th>
             ${(Object.keys(SORTS) as Sort[]).map(
               (key) =>
                 html`<th scope="col" ${key === sort ? html`aria-sort="other"` : ''}>
@@ -166,25 +212,27 @@ export function playersPage(stats: PlayerStats[], sort: Sort, min: number, total
           </tr>
         </thead>
         <tbody>
-          ${stats.map(
-            (s) =>
-              html`<tr>
-                <th scope="row"><a href="/players/${s.id}${count.current === null ? '' : `?players=${count.current}`}">${s.name}</a></th>
-                <td>${s.games}</td>
-                <td>${s.wins}</td>
-                <td>${percent(s.winRate)}</td>
-                <td>${num(s.average)}</td>
-                <td>${num(s.deviation)}</td>
-                <td>${num(s.best)}</td>
-                <td>${num(s.worst)}</td>
-                <td>${s.roundWins}</td>
-                <td>${percent(s.roundWinRate)}</td>
-                <td>${s.worstRound}</td>
-              </tr>`,
-          )}
+          ${stats.map((s) => {
+            // Equal numbers share a place.
+            const place = stats.filter((other) => value(other) < value(s)).length + 1
+            const medal = place <= 3 && Number.isFinite(value(s)) ? `medal-${place}` : ''
+            return html`<tr>
+              <th scope="row" class="${medal}">
+                <span class="place">${place}.</span> <a href="/players/${s.id}${query}">${s.name}</a>
+              </th>
+              <td><span class="latest">${placeSquares(playerResults(games, s.id).slice(-LATEST_PLACES), true)}</span></td>
+              ${(Object.keys(SORTS) as Sort[]).map((key) => {
+                const leads = best.get(key) === SORTS[key](s)
+                return html`<td class="${key === sort ? medal : ''}">
+                  <span class="${leads ? 'leads' : ''}">${cells[key](s)}</span>
+                </td>`
+              })}
+            </tr>`
+          })}
         </tbody>
       </table>
     </div>
+    <p><small>${t().rankingHelp(LATEST_PLACES)}</small></p>
   `
 }
 
@@ -264,6 +312,20 @@ export function ratingsPage(all: PlayerRating[], shown: PlayerRating[], count: C
 /** The page of all games. */
 export const gamesPage = (games: Game[], count: CountChoice) => html`${countFilter(count, '/games')} ${gamesTable(games)}`
 
+/** The players of a game with their totals, the best first. */
+function results(game: Game) {
+  const place = places(game)
+  const order = [...game.players].sort(
+    (a, b) => Number(a.leftAfterRound !== null) - Number(b.leftAfterRound !== null) || a.total - b.total,
+  )
+  return order.map((p) => {
+    const n = place.get(p.id)
+    return html`<span class="result ${n === 1 ? 'winner' : ''} ${n && n <= 3 ? `medal-${n}` : ''}"
+        >${p.name} ${p.total}${p.leftAfterRound !== null ? ` (${t().left})` : ''}</span
+      > `
+  })
+}
+
 export function gamesTable(games: Game[]) {
   return html`<div class="scroll">
     <table class="games">
@@ -276,21 +338,12 @@ export function gamesTable(games: Game[]) {
       </thead>
       <tbody>
         ${games.map((game) => {
-          const place = places(game)
-          const order = [...game.players].sort(
-            (a, b) => Number(a.leftAfterRound !== null) - Number(b.leftAfterRound !== null) || a.total - b.total,
-          )
           return html`<tr>
             <th scope="row"><a href="/games/${game.number}">#${game.number}</a></th>
             <td>${game.playedOn ?? '-'}</td>
             <td>
               ${game.status === 'finished' ? '' : html`<em>${t().status[game.status]}</em> `}
-              ${order.map((p) => {
-                const n = place.get(p.id)
-                return html`<span class="result ${n === 1 ? 'winner' : ''} ${n && n <= 3 ? `medal-${n}` : ''}"
-                    >${p.name} ${p.total}${p.leftAfterRound !== null ? ` (${t().left})` : ''}</span
-                  > `
-              })}
+              ${results(game)}
             </td>
           </tr>`
         })}

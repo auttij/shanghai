@@ -118,7 +118,7 @@ export function createApp(db: DatabaseSync, passcodes: Passcodes = {}) {
         const [x, y] = [value(a), value(b)]
         return x === y ? b.games - a.games || a.name.localeCompare(b.name) : x - y
       })
-    return page(c, t().players, views.playersPage(rows, sort, min, games.filter((g) => g.status === 'finished').length, count))
+    return page(c, t().players, views.playersPage(rows, sort, min, games, count))
   })
 
   app.get('/players/:id', (c) => {
