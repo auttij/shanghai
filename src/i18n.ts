@@ -114,10 +114,24 @@ const en = {
   ratingHelp: (start: number, certain: number) =>
     `everyone starts at ${start}. Each game counts as a match against every opponent in it. You gain more when you beat a player with a higher rating. Only the order matters, not the points. A question mark means fewer than ${certain} games, so the rating is uncertain and has no rank.`,
   ratingCount: (players: number) =>
-    `These ratings come only from games with ${players} players. The other pages show the rating from all games.`,
+    `These ratings come only from games with ${players} players.`,
   fairHelp:
     'your wins divided by the wins you would get if every player had an equal chance. 1.00× is average. 1.50× means 50% more wins than chance.',
   others: 'Others',
+  ratingHistory: 'Ratings over time',
+  trend: (games: number) => `Latest ${games} games`,
+  uncertainRatings: (players: number, certain: number) => `Uncertain ratings: ${players} ${players === 1 ? 'player' : 'players'} with fewer than ${certain} games`,
+  ratingTableHelp:
+    'The small lines have the same scale, so a steeper line is a bigger change. The arrows show how places changed in the newest game. “Expected wins” is how many games an average player would win against the same number of opponents. In the last column, green is better than that, and orange is worse.',
+  ratingCards: {
+    first: 'First now',
+    mostLed: 'Most games in first place',
+    highest: 'Highest rating ever',
+    rise: 'Biggest rise in one game',
+    drop: 'Biggest drop in one game',
+    games: (n: number) => (n === 1 ? '1 game' : `${n} games`),
+    inGame: (name: string, game: number) => `${name}, #${game}`,
+  },
   noRatings: 'No rated games yet.',
   ratingCaption: (start: number) => `Rating after each game. The dashed line is the starting rating, ${start}.`,
   ratingAria: (names: string) => `Rating after each game for ${names}. Use the arrow keys to read each game.`,
@@ -444,10 +458,24 @@ const fi: Strings = {
   ratingHelp: (start, certain) =>
     `kaikki aloittavat luvusta ${start}. Jokainen peli lasketaan otteluna jokaista vastustajaa vastaan. Vahvemman pelaajan voittamisesta saa enemmän. Vain järjestys ratkaisee, eivät pisteet. Kysymysmerkki tarkoittaa, että pelejä on alle ${certain}. Silloin luku on epävarma eikä pelaajalla ole sijoitusta.`,
   ratingCount: (players) =>
-    `Nämä vahvuusluvut tulevat vain peleistä, joissa on ${players} pelaajaa. Muilla sivuilla on kaikkien pelien vahvuusluku.`,
+    `Nämä vahvuusluvut tulevat vain peleistä, joissa on ${players} pelaajaa.`,
   fairHelp:
     'voittojesi määrä jaettuna sillä, montako voittoa saisit, jos kaikilla olisi yhtä suuri mahdollisuus. 1,00× on keskitaso. 1,50× tarkoittaa 50 % enemmän voittoja kuin sattumalta.',
   others: 'Muut',
+  ratingHistory: 'Vahvuusluvut ajan mittaan',
+  trend: (games) => `Viimeiset ${games} peliä`,
+  uncertainRatings: (players, certain) => `Epävarmat vahvuusluvut: ${players === 1 ? '1 pelaaja, jolla' : `${players} pelaajaa, joilla`} on alle ${certain} peliä`,
+  ratingTableHelp:
+    'Pienillä viivoilla on sama asteikko, joten jyrkempi viiva on suurempi muutos. Nuolet näyttävät, miten sijat muuttuivat uusimmassa pelissä. ”Odotetut voitot” kertoo, kuinka monta peliä keskiverto pelaaja voittaisi yhtä monta vastustajaa vastaan. Viimeisessä sarakkeessa vihreä on tätä parempi ja oranssi huonompi.',
+  ratingCards: {
+    first: 'Ensimmäisenä nyt',
+    mostLed: 'Eniten pelejä ensimmäisenä',
+    highest: 'Kaikkien aikojen korkein',
+    rise: 'Suurin nousu yhdessä pelissä',
+    drop: 'Suurin lasku yhdessä pelissä',
+    games: (n) => (n === 1 ? '1 peli' : `${n} peliä`),
+    inGame: (name, game) => `${name}, #${game}`,
+  },
   noRatings: 'Ei vielä pelejä.',
   ratingCaption: (start) => `Vahvuusluku jokaisen pelin jälkeen. Katkoviiva on aloitusluku ${start}.`,
   ratingAria: (names) => `Vahvuusluku jokaisen pelin jälkeen: ${names}. Lue pelit nuolinäppäimillä.`,

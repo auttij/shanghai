@@ -131,7 +131,7 @@ export function createApp(db: DatabaseSync, passcodes: Passcodes = {}) {
       .flatMap((id) => all.find((p) => p.id === id) ?? [])
       .slice(0, 3)
     const mostGames = [...all].sort((a, b) => b.games - a.games).slice(0, 3)
-    return page(c, t().ratings, views.ratingsPage(all, chosen.length ? chosen : mostGames, count))
+    return page(c, t().ratings, views.ratingsPage(all, chosen.length ? chosen : mostGames, moves(games, 'rating', 1), count))
   })
 
   app.get('/rounds', (c) => {

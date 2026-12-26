@@ -64,3 +64,43 @@ export function ratings(allGames: Game[]): PlayerRating[] {
   }
   return [...table.values()].sort((a, b) => b.rating - a.rating)
 }
+
+/** One player and one of their games. */
+export type RatingMoment = { player: PlayerRating; point: RatingPoint }
+
+export type RatingHighlights = {
+  highest: RatingMoment
+  rise: RatingMoment
+  drop: RatingMoment
+  /** The player who was first after the most games. Null if no rating has been certain yet. */
+  mostLed: { player: PlayerRating; games: number } | null
+}
+
+/** The highlights of all ratings, or null without games. Only certain ratings can be the highest or the first. */
+export function ratingHighlights(all: PlayerRating[]): RatingHighlights | null {
+  const moments = all.flatMap((player) =>
+    player.history.map((point, i) => ({ player, point, certain: i + 1 >= CERTAIN_GAMES })),
+  )
+  if (!moments.length) return null
+  // The oldest one wins a tie.
+  moments.sort((a, b) => a.point.game - b.point.game)
+  const most = (list: typeof moments, value: (m: RatingMoment) => number) =>
+    list.reduce((best, m) => (value(m) > value(best) ? m : best))
+  const certain = moments.filter((m) => m.certain)
+
+  const now = new Map<PlayerRating, number>()
+  const led = new Map<PlayerRating, number>()
+  for (const game of new Set(moments.map((m) => m.point.game))) {
+    for (const m of certain) if (m.point.game === game) now.set(m.player, m.point.rating)
+    const first = [...now].sort((a, b) => b[1] - a[1])[0]
+    if (first) led.set(first[0], (led.get(first[0]) ?? 0) + 1)
+  }
+  const leader = [...led].sort((a, b) => b[1] - a[1])[0]
+
+  return {
+    highest: most(certain.length ? certain : moments, (m) => m.point.rating),
+    rise: most(moments, (m) => m.point.change),
+    drop: most(moments, (m) => -m.point.change),
+    mostLed: leader ? { player: leader[0], games: leader[1] } : null,
+  }
+}

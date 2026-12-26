@@ -333,10 +333,10 @@ test('the other choices of a page keep the number of players', async () => {
 test('ratings from games with one number of players', async () => {
   const { get } = await counted()
   const { text } = await get('/ratings?p=1&players=4')
-  const table = text.split('<tbody>')[1]!
+  const table = text.split('id="ranking"')[1]!.split('id="history"')[0]!
   assert.match(table, /Dee/)
   assert.doesNotMatch(table, /Eve/)
-  assert.match(table, /<td>1016\?<\/td>/, 'Ann starts from 1000 and wins one game')
+  assert.match(table, /<strong>1016\?<\/strong>/, 'Ann starts from 1000 and wins one game')
   assert.match(text, /only from games with 4 players/)
   assert.match(text, /<input type="hidden" name="players" value="4"/)
   assert.match(text, /href="\/ratings\?p=1&amp;players=3"/)

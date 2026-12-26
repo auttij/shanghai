@@ -12,8 +12,8 @@ import type { PlacingStats } from './placing.ts'
 import { estimatePlaced, hasPlaced, lappuLoppu, PLACED_MAX } from './placing.ts'
 import type { RankedPlayer, Sort } from './ranking.ts'
 import { SORTS } from './ranking.ts'
-import type { PlayerRating } from './ratings.ts'
-import { CERTAIN_GAMES, START } from './ratings.ts'
+import type { PlayerRating, RatingMoment } from './ratings.ts'
+import { CERTAIN_GAMES, ratingHighlights, START } from './ratings.ts'
 import { gameRace, seatSlots } from './record-charts.ts'
 import type { Accolade, RecordList, RecordSection } from './records.ts'
 import { runningTotal } from './records.ts'
@@ -254,75 +254,163 @@ export function playersPage(
 export const ratingText = (p: PlayerRating) => `${Math.round(p.rating)}${p.games < CERTAIN_GAMES ? '?' : ''}`
 export const timesChance = (p: PlayerRating) => `${num(p.wins / p.expectedWins, 2)}×`
 
-export function ratingsPage(all: PlayerRating[], shown: PlayerRating[], count: CountChoice) {
+const TREND_GAMES = 10
+
+/** The rating before and after each of the player's latest games. */
+function latestRatings(p: PlayerRating): number[] {
+  const points = p.history.slice(-TREND_GAMES)
+  return [points[0]!.rating - points[0]!.change, ...points.map((x) => x.rating)]
+}
+
+const spread = (values: number[]) => Math.max(...values) - Math.min(...values)
+
+/** The latest ratings of a player as a small line. `range` is the number of points from the bottom to the top. */
+function trend(p: PlayerRating, range: number) {
+  const values = latestRatings(p)
+  const middle = Math.min(...values) + spread(values) / 2
+  const y = (value: number) => (14 - ((value - middle) / range) * 24).toFixed(1)
+  const path = values.map((value, i) => `${i ? 'L' : 'M'}${((i / (values.length - 1)) * 100).toFixed(1)},${y(value)}`).join('')
+  return html`<svg class="trend" viewBox="0 0 100 28" preserveAspectRatio="none" aria-hidden="true"><path d="${path}" /></svg>`
+}
+
+/** The color for a fair win rate. 1 is what an average player has. */
+function fairShade(p: PlayerRating) {
+  const rate = p.wins / p.expectedWins
+  if (rate >= 1.1) return rate >= 1.4 ? 'more-4' : 'more-2'
+  if (rate <= 0.9) return rate <= 0.6 ? 'worse-3' : 'worse-2'
+  return ''
+}
+
+function ratingTable(players: PlayerRating[], places: boolean, moved: Map<number, number>, query: string) {
+  // All lines have the same scale, so a steeper line is a bigger change.
+  const range = Math.max(1, ...players.map((p) => spread(latestRatings(p))))
+  return html`<div class="scroll">
+    <table class="ranking">
+      <thead>
+        <tr>
+          <th scope="col">${t().player}</th>
+          <th scope="col">${t().trend(TREND_GAMES)}</th>
+          <th scope="col">${t().rating}</th>
+          <th scope="col">${t().lastChange}</th>
+          <th scope="col">${t().highest}</th>
+          <th scope="col">${t().games}</th>
+          <th scope="col">${t().wins}</th>
+          <th scope="col">${t().expectedWins}</th>
+          <th scope="col">${t().fairWinRate}</th>
+        </tr>
+      </thead>
+      <tbody>
+        ${players.map((p, i) => {
+          const medal = places && i < 3 ? `medal-${i + 1}` : ''
+          const change = Math.round(p.history.at(-1)!.change * 10) / 10
+          return html`<tr>
+            <th scope="row" class="${medal}">
+              ${places ? html`<span class="place">${i + 1}.</span> ` : ''}<a href="/players/${p.id}${query}">${p.name}</a>
+              ${places ? moveArrow(moved.get(p.id)) : ''}
+            </th>
+            <td>${trend(p, range)}</td>
+            <td class="${medal}"><strong>${ratingText(p)}</strong></td>
+            <td><span class="change ${change > 0 ? 'up' : change < 0 ? 'down' : ''}">${signed(change)}</span></td>
+            <td>${Math.round(p.highest)}</td>
+            <td>${p.games}</td>
+            <td>${p.wins}</td>
+            <td>${num(p.expectedWins, 1)}</td>
+            <td class="${places ? fairShade(p) : ''}">${timesChance(p)}</td>
+          </tr>`
+        })}
+      </tbody>
+    </table>
+  </div>`
+}
+
+function ratingCards(all: PlayerRating[], first: PlayerRating | undefined, query: string) {
+  const best = ratingHighlights(all)
+  if (!best) return ''
+  const text = t().ratingCards
+  const card = (link: string, title: string, value: string | number, note: string) =>
+    html`<a href="${link}"><span>${title}</span><strong>${value}</strong><small>${note}</small></a>`
+  const moment = (title: string, { player, point }: RatingMoment, value: string | number) =>
+    card(`/games/${point.game}`, title, value, text.inGame(player.name, point.game))
+  return html`<div class="highlights">
+    ${first ? card(`/players/${first.id}${query}`, text.first, Math.round(first.rating), first.name) : ''}
+    ${best.mostLed
+      ? card(
+          `/players/${best.mostLed.player.id}${query}`,
+          text.mostLed,
+          text.games(best.mostLed.games),
+          best.mostLed.player.name,
+        )
+      : ''}
+    ${moment(text.highest, best.highest, Math.round(best.highest.point.rating))}
+    ${moment(text.rise, best.rise, signed(best.rise.point.change))}
+    ${moment(text.drop, best.drop, signed(best.drop.point.change))}
+  </div>`
+}
+
+/** `moved` has the places that players moved in the newest game. */
+export function ratingsPage(all: PlayerRating[], shown: PlayerRating[], moved: Map<number, number>, count: CountChoice) {
   const certain = all.filter((p) => p.games >= CERTAIN_GAMES)
   const uncertain = all.filter((p) => p.games < CERTAIN_GAMES)
   const byName = [...all].sort((a, b) => a.name.localeCompare(b.name))
+  const query = count.current === null ? '' : `?players=${count.current}`
   return html`
     ${countFilter(count, '/ratings', shown.map((p) => `p=${p.id}`).join('&'))}
     ${count.current === null ? '' : html`<p>${t().ratingCount(count.current)}</p>`}
-    <form class="compare" method="get" action="/ratings">
-      ${count.current === null ? '' : html`<input type="hidden" name="players" value="${count.current}" />`}
-      ${[0, 1, 2].map(
-        (i) =>
-          html`<label
-            >${t().player} ${i + 1}
-            <select name="p">
-              <option value="">${t().none}</option>
-              ${byName.map((p) => html`<option value="${p.id}" ${shown[i] === p ? 'selected' : ''}>${p.name}</option>`)}
-            </select></label
-          >`,
-      )}
-      <button>${t().compare}</button>
-    </form>
-    ${ratingChart(
-      all,
-      shown,
-      certain.filter((p) => !shown.includes(p)),
-    )}
-    <h2>${t().ranking}</h2>
-    <div class="scroll">
-      <table>
-        <thead>
-          <tr>
-            <th scope="col">${t().player}</th>
-            <th scope="col">${t().rating}</th>
-            <th scope="col">${t().lastChange}</th>
-            <th scope="col">${t().highest}</th>
-            <th scope="col">${t().games}</th>
-            <th scope="col">${t().wins}</th>
-            <th scope="col">${t().expectedWins}</th>
-            <th scope="col">${t().fairWinRate}</th>
-          </tr>
-        </thead>
-        <tbody>
-          ${[...certain, ...uncertain].map(
-            (p, i) =>
-              html`<tr>
-                <th scope="row">
-                  ${p.games >= CERTAIN_GAMES ? `${i + 1}. ` : ''}<a href="/players/${p.id}">${p.name}</a>
-                </th>
-                <td>${ratingText(p)}</td>
-                <td>${signed(p.history.at(-1)!.change)}</td>
-                <td>${Math.round(p.highest)}</td>
-                <td>${p.games}</td>
-                <td>${p.wins}</td>
-                <td>${num(p.expectedWins, 1)}</td>
-                <td>${timesChance(p)}</td>
-              </tr>`,
+    ${ratingCards(all, certain[0], query)}
+    <section class="panel" id="ranking">
+      <header><h2>${t().ranking}</h2></header>
+      <div class="body">
+        ${certain.length ? ratingTable(certain, true, moved, query) : ''}
+        ${uncertain.length
+          ? html`<details ${certain.length < 3 ? 'open' : ''}>
+              <summary>${t().uncertainRatings(uncertain.length, CERTAIN_GAMES)}</summary>
+              ${ratingTable(uncertain, false, moved, query)}
+            </details>`
+          : ''}
+        ${all.length ? html`<p><small>${t().ratingTableHelp}</small></p>` : html`<p>${t().noRatings}</p>`}
+      </div>
+    </section>
+    <section class="panel" id="history">
+      <header><h2>${t().ratingHistory}</h2></header>
+      <div class="body">
+        <form class="compare" method="get" action="/ratings#history">
+          ${count.current === null ? '' : html`<input type="hidden" name="players" value="${count.current}" />`}
+          ${[0, 1, 2].map(
+            (i) =>
+              html`<label
+                >${t().player} ${i + 1}
+                <select name="p">
+                  <option value="">${t().none}</option>
+                  ${byName.map((p) => html`<option value="${p.id}" ${shown[i] === p ? 'selected' : ''}>${p.name}</option>`)}
+                </select></label
+              >`,
           )}
-        </tbody>
-      </table>
-    </div>
-    <h2 id="how">${t().howItWorks}</h2>
-    <p>
-      <strong>${t().rating}:</strong> ${t().ratingHelp(START, CERTAIN_GAMES)}
-    </p>
-    <p>
-      <strong>${t().fairWinRate}:</strong> ${t().fairHelp}
-    </p>
+          <button>${t().compare}</button>
+        </form>
+        ${ratingChart(
+          all,
+          shown,
+          certain.filter((p) => !shown.includes(p)),
+        )}
+      </div>
+    </section>
+    <section class="panel" id="how">
+      <header><h2>${t().howItWorks}</h2></header>
+      <div class="body how">
+        <div>
+          <h3>${t().rating}</h3>
+          <p>${capital(t().ratingHelp(START, CERTAIN_GAMES))}</p>
+        </div>
+        <div>
+          <h3>${t().fairWinRate}</h3>
+          <p>${capital(t().fairHelp)}</p>
+        </div>
+      </div>
+    </section>
   `
 }
+
+const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1)
 
 /** The page of all games. */
 export const gamesPage = (games: Game[], count: CountChoice) => html`${countFilter(count, '/games')} ${gamesTable(games)}`
