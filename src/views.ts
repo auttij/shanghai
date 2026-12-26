@@ -11,7 +11,7 @@ import type { PlacingStats } from './placing.ts'
 import { estimatePlaced, hasPlaced, lappuLoppu, PLACED_MAX } from './placing.ts'
 import type { PlayerRating } from './ratings.ts'
 import { CERTAIN_GAMES, START } from './ratings.ts'
-import type { RecordSection } from './records.ts'
+import type { RecordList, RecordSection } from './records.ts'
 import type { headToHead, PlayerStats, roundSummary } from './stats.ts'
 import { winners } from './stats.ts'
 
@@ -50,6 +50,7 @@ export function layout(title: string, canEdit: boolean, body: Html | Html[], url
         <link rel="stylesheet" href="/style.css" />
         <script src="/chart.js" defer></script>
         <script src="/entry.js" defer></script>
+        <script src="/records.js" defer></script>
       </head>
       <body>
         <header>
@@ -644,48 +645,76 @@ export function roundsPage(
 export const RECORD_MINS = [1, 3, 5, 10, 20]
 export const RECORD_TOPS = [10, 25, 50]
 
+/** The best result of a section, with a link to the section. The first list of a section is its main record. */
+function highlight(section: RecordSection) {
+  const [list] = section.lists
+  const best = list?.entries[0]
+  if (!list || !best) return ''
+  const more = list.leaders.length - 2
+  return html`<a href="#${section.id}">
+    <span>${section.headline ?? list.title}</span>
+    <strong>${best.value}</strong>
+    <small>${list.leaders.slice(0, 2).join(', ')}${more > 0 ? ` +${more}` : ''}</small>
+  </a>`
+}
+
+const recordList = (list: RecordList) =>
+  html`<article>
+    <h3>${list.title}</h3>
+    ${list.about ? html`<p><small>${list.about}</small></p>` : ''}
+    ${list.entries.length
+      ? html`<ol>
+          ${list.entries.map(
+            (e) =>
+              html`<li>
+                <span class="rank">${e.rank}.</span>
+                <strong>${e.value}</strong>
+                <span
+                  ><a href="/players/${e.playerId}">${e.name}</a>
+                  <small>${e.detail ? `${e.detail}, ` : ''}<a href="/games/${e.game}">#${e.game}</a>${
+                    e.toGame ? html` ${t().to} <a href="/games/${e.toGame}">#${e.toGame}</a>` : ''
+                  }</small></span
+                >
+              </li>`,
+          )}
+        </ol>`
+      : html`<p class="none">${t().noResults}</p>`}
+  </article>`
+
 export function recordsPage(sections: RecordSection[], min: number, top: number) {
   const choices = (values: number[], current: number, link: (n: number) => string) =>
     values.map((n) => html`<a href="${link(n)}" ${n === current ? html`aria-current="true"` : ''}>${n}</a> `)
+  /** The arrows to the section before and after. Only narrow screens show them. */
+  const step = (to: RecordSection | undefined, label: string, arrow: string) =>
+    to
+      ? html`<a href="#${to.id}" aria-label="${label}: ${to.title}">${arrow}</a>`
+      : html`<span aria-hidden="true">${arrow}</span>`
   return html`
     <p class="filters">
       ${t().recordsMinBefore} ${choices(RECORD_MINS, min, (n) => `/records?min=${n}&top=${top}`)} ${t().recordsMinAfter}
       ${choices(RECORD_TOPS, top, (n) => `/records?min=${min}&top=${n}`)}
     </p>
-    <p class="filters">${t().goTo} ${sections.map((s) => html`<a href="#${s.id}">${s.title}</a> `)}</p>
     <p><small>${t().recordsHelp}<br />${t().targetsHelp}</small></p>
-    ${sections.map(
-      (section) =>
-        html`<section id="${section.id}">
-          <h2>${section.title}</h2>
-          <div class="records">
-            ${section.lists.map(
-              (list) =>
-                html`<article>
-                  <h3>${list.title}</h3>
-                  ${list.about ? html`<p><small>${list.about}</small></p>` : ''}
-                  ${list.entries.length
-                    ? html`<ol>
-                        ${list.entries.map(
-                          (e) =>
-                            html`<li>
-                              <span class="rank">${e.rank}.</span>
-                              <strong>${e.value}</strong>
-                              <span
-                                ><a href="/players/${e.playerId}">${e.name}</a>
-                                <small>${e.detail ? `${e.detail}, ` : ''}<a href="/games/${e.game}">#${e.game}</a>${
-                                  e.toGame ? html` ${t().to} <a href="/games/${e.toGame}">#${e.toGame}</a>` : ''
-                                }</small></span
-                              >
-                            </li>`,
-                        )}
-                      </ol>`
-                    : html`<p>${t().noResults}</p>`}
-                </article>`,
-            )}
-          </div>
-        </section>`,
-    )}
+    <div class="highlights">${sections.map(highlight)}</div>
+    <div class="with-sections">
+      <nav class="sections" aria-label="${t().sections}">
+        ${sections.map((s) => html`<a href="#${s.id}">${s.title}</a>`)}
+      </nav>
+      <div>
+        ${sections.map(
+          (section, i) =>
+            html`<section class="panel" id="${section.id}">
+              <header>
+                <h2>${section.title}</h2>
+                <div class="steps">
+                  ${step(sections[i - 1], t().previousSection, '↑')} ${step(sections[i + 1], t().nextSection, '↓')}
+                </div>
+              </header>
+              <div class="records">${section.lists.map(recordList)}</div>
+            </section>`,
+        )}
+      </div>
+    </div>
   `
 }
 

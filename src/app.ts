@@ -22,6 +22,7 @@ const COOKIE = 'shanghai_session'
 const css = readFileSync(new URL('../public/style.css', import.meta.url), 'utf8')
 
 const chartJs = readFileSync(new URL('../public/chart.js', import.meta.url), 'utf8')
+const recordsJs = readFileSync(new URL('../public/records.js', import.meta.url), 'utf8')
 const entryJs = readFileSync(new URL('../public/entry.js', import.meta.url), 'utf8')
 
 /** The address of the page that a request shows, without the language. A failed form shows the page of its game. */
@@ -76,6 +77,7 @@ export function createApp(db: DatabaseSync, passcodes: Passcodes = {}) {
   app.get('/style.css', (c) => c.body(css, 200, { 'Content-Type': 'text/css; charset=utf-8' }))
 
   app.get('/entry.js', (c) => c.body(entryJs, 200, { 'Content-Type': 'text/javascript; charset=utf-8' }))
+  app.get('/records.js', (c) => c.body(recordsJs, 200, { 'Content-Type': 'text/javascript; charset=utf-8' }))
   app.get('/chart.js', (c) => c.body(chartJs, 200, { 'Content-Type': 'text/javascript; charset=utf-8' }))
 
   app.get('/', (c) => {
@@ -142,7 +144,9 @@ export function createApp(db: DatabaseSync, passcodes: Passcodes = {}) {
     }
     const min = pick('min', views.RECORD_MINS)
     const top = pick('top', views.RECORD_TOPS)
-    return page(c, t().records, views.recordsPage(recordSections(store.loadGames(db), min, top), min, top))
+    const games = store.loadGames(db)
+    const sections = recordSections(games, min, top)
+    return page(c, t().records, views.recordsPage(sections, min, top))
   })
   app.get('/games', (c) => page(c, t().games, views.gamesTable(store.loadGames(db).reverse())))
 

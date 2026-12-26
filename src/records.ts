@@ -14,8 +14,20 @@ type Entry = {
   detail?: string
 }
 
-export type RecordList = { title: string; about?: string; entries: (Entry & { rank: number })[] }
-export type RecordSection = { id: string; title: string; lists: RecordList[] }
+export type RecordList = {
+  title: string
+  about?: string
+  entries: (Entry & { rank: number })[]
+  /** Names of all players who share the first rank. */
+  leaders: string[]
+}
+export type RecordSection = {
+  id: string
+  title: string
+  /** The name of the main record, if the title of the first list is not clear without the section. */
+  headline?: string
+  lists: RecordList[]
+}
 
 const entry = (game: Game, player: GamePlayer, value: number, detail?: string): Entry => ({
   value,
@@ -28,8 +40,8 @@ const entry = (game: Game, player: GamePlayer, value: number, detail?: string): 
 /** For example "round 4 (333)". */
 const roundName = (round: number) => t().inRound(round, TARGETS[round - 1]!)
 const names = (players: GamePlayer[]) => players.map((p) => p.name).join(` ${t().and} `)
-const zeros = (player: GamePlayer) => player.scores.filter((points) => points === 0).length
-const runningTotal = (player: GamePlayer, round: number) =>
+export const zeros = (player: GamePlayer) => player.scores.filter((points) => points === 0).length
+export const runningTotal = (player: GamePlayer, round: number) =>
   player.scores.slice(0, round).reduce((sum, points) => sum + points, 0)
 
 function losers(game: Game): GamePlayer[] {
@@ -45,6 +57,9 @@ function runnersUp(game: Game): GamePlayer[] {
   return rest.filter((p) => p.total === lowest)
 }
 
+/** Points between first and second place. 0 if first place was shared. */
+export const margin = (game: Game) => (winners(game).length > 1 ? 0 : runnersUp(game)[0]!.total - winners(game)[0]!.total)
+
 /** How far each winner was ahead of the next player. 0 if first place was shared. */
 function margins(game: Game): Entry[] {
   const won = winners(game)
@@ -52,18 +67,23 @@ function margins(game: Game): Entry[] {
     return won.map((p) => entry(game, p, 0, t().tiedWith(names(won.filter((other) => other !== p)))))
   }
   const second = runnersUp(game)
-  return won.map((p) => entry(game, p, second[0]!.total - p.total, t().aheadOf(names(second))))
+  return won.map((p) => entry(game, p, margin(game), t().aheadOf(names(second))))
 }
 
-/** The most points each winner was behind the leader, after any round. */
+/** The most points a player was behind the leader, after any round. */
+export function biggestDeficit(game: Game, player: GamePlayer): { gap: number; round: number } {
+  let best = { gap: 0, round: 0 }
+  for (let round = 1; round < ROUNDS; round++) {
+    const lowest = Math.min(...stayed(game).map((p) => runningTotal(p, round)))
+    const gap = runningTotal(player, round) - lowest
+    if (gap > best.gap) best = { gap, round }
+  }
+  return best
+}
+
 function comebacks(game: Game): Entry[] {
   return winners(game).flatMap((winner) => {
-    let best = { gap: 0, round: 0 }
-    for (let round = 1; round < ROUNDS; round++) {
-      const lowest = Math.min(...stayed(game).map((p) => runningTotal(p, round)))
-      const gap = runningTotal(winner, round) - lowest
-      if (gap > best.gap) best = { gap, round }
-    }
+    const best = biggestDeficit(game, winner)
     return best.gap ? [entry(game, winner, best.gap, t().afterRound(best.round, TARGETS[best.round - 1]!))] : []
   })
 }
@@ -137,19 +157,26 @@ function lappuEntries(games: Game[]) {
   }
 }
 
+/** Players with at least this many complete games. */
+export function eligiblePlayers(allGames: Game[], minGames: number): Set<number> {
+  const played = new Map<number, number>()
+  for (const { id } of finished(allGames).flatMap(stayed)) played.set(id, (played.get(id) ?? 0) + 1)
+  return new Set([...played].filter(([, games]) => games >= minGames).map(([id]) => id))
+}
+
 /** `minGames` limits who can hold a record. Other players still count as opponents. */
 export function recordSections(allGames: Game[], minGames: number, top: number): RecordSection[] {
   const games = finished(allGames)
-  const played = new Map<number, number>()
-  for (const player of games.flatMap(stayed)) played.set(player.id, (played.get(player.id) ?? 0) + 1)
+  const eligible = eligiblePlayers(games, minGames)
 
   const list = (title: string, order: 'low' | 'high', entries: Entry[], about?: string): RecordList => {
     const sorted = entries
-      .filter((e) => (played.get(e.playerId) ?? 0) >= minGames)
+      .filter((e) => eligible.has(e.playerId))
       .sort((a, b) => (order === 'low' ? a.value - b.value : b.value - a.value) || a.game - b.game)
     return {
       title,
       about,
+      leaders: [...new Set(sorted.filter((e) => e.value === sorted[0]!.value).map((e) => e.name))],
       entries: sorted.slice(0, top).map((e) => ({ ...e, rank: sorted.findIndex((x) => x.value === e.value) + 1 })),
     }
   }
@@ -212,6 +239,7 @@ export function recordSections(allGames: Game[], minGames: number, top: number):
     {
       id: 'worst-rounds',
       title: t().record.worstRounds,
+      headline: t().record.worstRound,
       lists: [
         list(t().record.allRounds, 'high', rounds),
         ...Array.from({ length: ROUNDS }, (_, i) =>

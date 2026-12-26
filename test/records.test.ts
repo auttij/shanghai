@@ -72,3 +72,9 @@ test('filters limit who holds a record, and how many are shown', () => {
   assert.equal(lists(1, 2)('All rounds').length, 2)
   assert.equal(lists()('All rounds')[0]![4], 'round 1 (33)')
 })
+
+test('all players who share the first rank are leaders, also if the list is cut', () => {
+  const streaks = recordSections(games, 1, 1).find((s) => s.id === 'streaks')!.lists[0]!
+  assert.equal(streaks.entries.length, 1)
+  assert.deepEqual(streaks.leaders, ['Ann', 'Bob'])
+})
