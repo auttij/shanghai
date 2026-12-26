@@ -276,3 +276,54 @@ test('the page of a game shows the totals after each round', async () => {
   assert.match(open, /Round 2: Ann 4, Bob 5, Cy 11, Dee 18/)
   assert.match(open, /Total points after each round/)
 })
+
+/** A game with three players, one with four and one with five. Ann always wins, with 0 points. */
+async function counted() {
+  const site = setup()
+  await site.login()
+  const names = ['Ann', 'Bob', 'Cy', 'Dee', 'Eve']
+  for (const [i, count] of [3, 4, 5].entries()) {
+    await site.post('/games', seats(...names.slice(0, count)))
+    const ids = getGame(site.db, i + 1)!.players.map((p) => p.id)
+    for (let round = 1; round <= 7; round++) {
+      const body = Object.fromEntries(ids.map((id, k) => [`p${id}`, String(k * count)]))
+      assert.equal((await site.post(`/games/${i + 1}/rounds/${round}`, body)).status, 303)
+    }
+  }
+  return site
+}
+
+test('pages can show only games with a number of players', async () => {
+  const { get } = await counted()
+  const main = async (path: string) => (await get(path)).text.split('<main>')[1]!
+  const linked = async (path: string) =>
+    [...new Set([...(await main(path)).matchAll(/href="\/games\/(\d)"/g)].map((m) => Number(m[1])))].sort()
+  for (const path of ['/games', '/records']) {
+    assert.deepEqual(await linked(path), [1, 2, 3], path)
+    assert.deepEqual(await linked(`${path}?players=4`), [2], path)
+    assert.deepEqual(await linked(`${path}?players=99`), [1, 2, 3], 'an unknown number shows all games')
+  }
+  assert.match(await main('/?min=1&players=3'), /1 finished games/)
+  assert.doesNotMatch(await main('/?min=1&players=3'), /Dee|Eve/)
+  assert.match(await main('/?min=1&players=5'), /Eve/)
+  assert.match(await main('/rounds?players=3'), /<td>6<\/td>/, 'the highest score in a round')
+  assert.match(await main('/rounds?players=5'), /<td>20<\/td>/)
+})
+
+test('the other choices of a page keep the number of players', async () => {
+  const { get } = await counted()
+  const links = async (path: string) => {
+    const main = (await get(path)).text.split('<main>')[1]!
+    // Not the choice of the number itself.
+    const rest = main.replace(/<div class="segments">[^]*?<\/div>/, '')
+    return [...rest.matchAll(/href="(\/[a-z]*\?[^"]*)"/g)].map((m) => m[1]!)
+  }
+  for (const path of ['/?players=4', '/rounds?players=4', '/records?players=4']) {
+    const found = await links(path)
+    assert.ok(found.length > 3, path)
+    for (const link of found) assert.match(link, /players=4/, path)
+  }
+  const { text } = await get('/records?min=3&top=25&players=4')
+  assert.match(text, /href="\/records\?min=3&amp;top=25&amp;players=5"/)
+  assert.match(text, /href="\/records\?min=3&amp;top=25"/)
+})

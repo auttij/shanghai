@@ -220,3 +220,8 @@ tr.lappu > :first-child { background: var(--highlight); }
   .game .place { display: block; }
   .game :is(th, td) { padding-inline: 0.6rem; }
 }
+.counts { display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem 0.75rem; margin: 1rem 0; }
+.segments { display: flex; padding: 3px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); }
+.segments a { padding: 0.15rem 0.75rem; border-radius: 999px; text-decoration: none; white-space: nowrap; }
+.segments a:hover { background: var(--panel); }
+.segments [aria-current] { background: var(--panel-head); }

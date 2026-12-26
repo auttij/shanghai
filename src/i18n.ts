@@ -43,6 +43,11 @@ const en = {
   notFoundText: 'This page does not exist.',
   status: { in_progress: 'In progress', finished: 'Finished', abandoned: 'Abandoned' },
 
+  // Choice of games by the number of players
+  playerCount: 'Players in the game:',
+  anyCount: 'Any',
+  countAria: (players: number, games: number) => `${players} players, ${games} games`,
+
   // Players page
   finishedGames: (n: number) => `${n} finished games. The lowest total wins.`,
   minGamesBefore: 'Show players with at least',
@@ -160,7 +165,7 @@ const en = {
   previousSection: 'Previous section',
   nextSection: 'Next section',
   recordsHelp: 'Equal results share a rank. The earlier game is listed first.',
-  stoodHelp: '★ The record has stood for at least two thirds of all games.',
+  stoodHelp: '★ The record has stood for at least two thirds of the games.',
   stood: (games: number) =>
     games === 0 ? 'Set in the latest game' : `Has stood for ${games === 1 ? '1 game' : `${games} games`}`,
   targetsHelp: 'Round targets: 3 is three of a kind, S is a straight flush.',
@@ -316,6 +321,10 @@ const fi: Strings = {
   notFoundText: 'Tätä sivua ei ole.',
   status: { in_progress: 'Kesken', finished: 'Pelattu', abandoned: 'Keskeytetty' },
 
+  playerCount: 'Pelaajia pelissä:',
+  anyCount: 'Kaikki',
+  countAria: (players, games) => `${players} pelaajaa, pelejä ${games}`,
+
   finishedGames: (n) => `${n} pelattua peliä. Pienin pistemäärä voittaa.`,
   minGamesBefore: 'Näytä pelaajat, joilla on vähintään',
   minGamesAfter: 'peliä',
@@ -425,7 +434,7 @@ const fi: Strings = {
   previousSection: 'Edellinen osio',
   nextSection: 'Seuraava osio',
   recordsHelp: 'Sama tulos antaa saman sijoituksen. Aiempi peli on listalla ensin.',
-  stoodHelp: '★ Ennätys on kestänyt vähintään kaksi kolmasosaa kaikista peleistä.',
+  stoodHelp: '★ Ennätys on kestänyt vähintään kaksi kolmasosaa peleistä.',
   stood: (games) => (games === 0 ? 'Tehty viimeisimmässä pelissä' : `Kestänyt ${games === 1 ? '1 pelin' : `${games} peliä`}`),
   targetsHelp: 'Kierrosten tavoitteet: 3 on kolmoset, S on värisuora.',
   noResults: 'Ei tuloksia.',

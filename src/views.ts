@@ -15,7 +15,7 @@ import { gameRace, seatSlots } from './record-charts.ts'
 import type { Accolade, RecordList, RecordSection } from './records.ts'
 import { runningTotal } from './records.ts'
 import type { headToHead, PlayerStats, roundSummary } from './stats.ts'
-import { places, winners } from './stats.ts'
+import { finished, places, winners, withPlayers } from './stats.ts'
 
 type Html = ReturnType<typeof html>
 const rounds = Array.from({ length: ROUNDS }, (_, i) => i + 1)
@@ -108,13 +108,47 @@ export const SORTS = {
 }
 export type Sort = keyof typeof SORTS
 
-export function playersPage(stats: PlayerStats[], sort: Sort, min: number, totalGames: number) {
+/** The numbers of players that visitors can choose. The same as the limits for new games. */
+export const PLAYER_COUNTS = Array.from({ length: MAX_PLAYERS - MIN_PLAYERS + 1 }, (_, i) => MIN_PLAYERS + i)
+
+/** `current` is the chosen number of players, or null for all games. `all` has the games of every number. */
+export type CountChoice = { current: number | null; all: Game[] }
+
+/** Adds the chosen number of players to a link that already has a query. */
+const keepCount = ({ current }: CountChoice) => (current === null ? '' : `&players=${current}`)
+
+/** The choice of games by the number of players. `query` has the other choices of the page. */
+function countFilter({ current, all }: CountChoice, path: string, query = '') {
+  const games = finished(all)
+  const link = (count: number | null, label: Html | string, aria: string) => {
+    const search = [query, count === null ? '' : `players=${count}`].filter(Boolean).join('&')
+    return html`<a
+      href="${path}${search ? `?${search}` : ''}"
+      aria-label="${aria}"
+      ${count === current ? html`aria-current="true"` : ''}
+      >${label}</a
+    >`
+  }
+  return html`<div class="counts" role="group" aria-label="${t().playerCount}">
+    <span>${t().playerCount}</span>
+    <div class="segments">
+      ${link(null, t().anyCount, t().anyCount)}
+      ${PLAYER_COUNTS.map((n) => {
+        const amount = withPlayers(games, n).length
+        return link(n, html`${n} <small>(${amount})</small>`, t().countAria(n, amount))
+      })}
+    </div>
+  </div>`
+}
+
+export function playersPage(stats: PlayerStats[], sort: Sort, min: number, totalGames: number, count: CountChoice) {
   return html`
+    ${countFilter(count, '/', `sort=${sort}&min=${min}`)}
     <p>${t().finishedGames(totalGames)}</p>
     <p class="filters">
       ${t().minGamesBefore}
       ${[1, 3, 5, 10].map(
-        (n) => html`<a href="/?sort=${sort}&min=${n}" ${n === min ? html`aria-current="true"` : ''}>${n}</a> `,
+        (n) => html`<a href="/?sort=${sort}&min=${n}${keepCount(count)}" ${n === min ? html`aria-current="true"` : ''}>${n}</a> `,
       )}
       ${t().minGamesAfter}
     </p>
@@ -126,7 +160,7 @@ export function playersPage(stats: PlayerStats[], sort: Sort, min: number, total
             ${(Object.keys(SORTS) as Sort[]).map(
               (key) =>
                 html`<th scope="col" ${key === sort ? html`aria-sort="other"` : ''}>
-                  <a href="/?sort=${key}&min=${min}">${t().sorts[key]}</a>
+                  <a href="/?sort=${key}&min=${min}${keepCount(count)}">${t().sorts[key]}</a>
                 </th>`,
             )}
           </tr>
@@ -316,6 +350,9 @@ export function playerPage(
     ${gamesTable(games)}
   `
 }
+
+/** The page of all games. */
+export const gamesPage = (games: Game[], count: CountChoice) => html`${countFilter(count, '/games')} ${gamesTable(games)}`
 
 export function gamesTable(games: Game[]) {
   return html`<div class="scroll">
@@ -640,6 +677,7 @@ export function roundsPage(
   games: Game[],
   placing: PlacingStats[],
   round: number,
+  count: CountChoice,
 ) {
   const special = games.flatMap((g) => (g.status === 'finished' ? lappuLoppu(g) : []))
   const head = html`<thead>
@@ -649,6 +687,7 @@ export function roundsPage(
     </tr>
   </thead>`
   return html`
+    ${countFilter(count, '/rounds', `round=${round}`)}
     <div class="scroll">
       <table>
         ${head}
@@ -667,7 +706,7 @@ export function roundsPage(
       ${t().round}
       ${rounds.map(
         (r) =>
-          html`<a href="/rounds?round=${r}#scores" ${r === round ? html`aria-current="true"` : ''}>${r}</a> `,
+          html`<a href="/rounds?round=${r}${keepCount(count)}#scores" ${r === round ? html`aria-current="true"` : ''}>${r}</a> `,
       )}
     </p>
     ${scoreDots(games, round)}
@@ -764,7 +803,13 @@ const recordList = (list: RecordList) =>
       : html`<p class="none">${t().noResults}</p>`}
   </article>`
 
-export function recordsPage(sections: RecordSection[], charts: Record<string, Html[]>, min: number, top: number) {
+export function recordsPage(
+  sections: RecordSection[],
+  charts: Record<string, Html[]>,
+  min: number,
+  top: number,
+  count: CountChoice,
+) {
   const choices = (values: number[], current: number, link: (n: number) => string) =>
     values.map((n) => html`<a href="${link(n)}" ${n === current ? html`aria-current="true"` : ''}>${n}</a> `)
   /** The arrows to the section before and after. Only narrow screens show them. */
@@ -773,9 +818,10 @@ export function recordsPage(sections: RecordSection[], charts: Record<string, Ht
       ? html`<a href="#${to.id}" aria-label="${label}: ${to.title}">${arrow}</a>`
       : html`<span aria-hidden="true">${arrow}</span>`
   return html`
+    ${countFilter(count, '/records', `min=${min}&top=${top}`)}
     <p class="filters">
-      ${t().recordsMinBefore} ${choices(RECORD_MINS, min, (n) => `/records?min=${n}&top=${top}`)} ${t().recordsMinAfter}
-      ${choices(RECORD_TOPS, top, (n) => `/records?min=${min}&top=${n}`)}
+      ${t().recordsMinBefore} ${choices(RECORD_MINS, min, (n) => `/records?min=${n}&top=${top}${keepCount(count)}`)} ${t().recordsMinAfter}
+      ${choices(RECORD_TOPS, top, (n) => `/records?min=${min}&top=${n}${keepCount(count)}`)}
     </p>
     <p><small>${t().recordsHelp}<br />${t().stoodHelp}<br />${t().targetsHelp}</small></p>
     <div class="highlights">${sections.map(highlight)}</div>

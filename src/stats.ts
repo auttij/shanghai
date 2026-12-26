@@ -37,6 +37,9 @@ function deviation(values: number[]): number | null {
 }
 
 export const finished = (games: Game[]) => games.filter((g) => g.status === 'finished')
+/** Games that started with this many players, or all games. */
+export const withPlayers = (games: Game[], count: number | null) =>
+  count === null ? games : games.filter((g) => g.players.length === count)
 export const stayed = (game: Game) => game.players.filter((p) => p.leftAfterRound === null)
 
 export function winners(game: Game): GamePlayer[] {

@@ -45,6 +45,13 @@ export function createApp(db: DatabaseSync, passcodes: Passcodes = {}) {
   const page = (c: Context, title: string, body: ReturnType<typeof html>, status: 200 | 400 | 401 | 403 | 404 = 200) =>
     c.html(views.layout(title, canEdit(c), body, pageUrl(c)), status)
   const findGame = (c: Context) => store.getGame(db, Number(c.req.param('number')))
+  /** The games that a page is about, and the number of players that the visitor chose. */
+  const chosenGames = (c: Context) => {
+    const all = store.loadGames(db)
+    const requested = Number(c.req.query('players'))
+    const current = views.PLAYER_COUNTS.includes(requested) ? requested : null
+    return { games: stats.withPlayers(all, current), count: { current, all } }
+  }
   const gameInfo = (game: store.Game): views.GameInfo => {
     const games = store.loadGames(db)
     const at = games.findIndex((g) => g.number === game.number)
@@ -94,7 +101,7 @@ export function createApp(db: DatabaseSync, passcodes: Passcodes = {}) {
   app.get('/chart.js', (c) => c.body(chartJs, 200, { 'Content-Type': 'text/javascript; charset=utf-8' }))
 
   app.get('/', (c) => {
-    const games = store.loadGames(db)
+    const { games, count } = chosenGames(c)
     const requested = c.req.query('sort') ?? ''
     const sort: views.Sort = Object.hasOwn(views.SORTS, requested) ? (requested as views.Sort) : 'games'
     const min = Math.max(1, Number.parseInt(c.req.query('min') ?? '', 10) || 3)
@@ -106,7 +113,7 @@ export function createApp(db: DatabaseSync, passcodes: Passcodes = {}) {
         const [x, y] = [value(a), value(b)]
         return x === y ? b.games - a.games || a.name.localeCompare(b.name) : x - y
       })
-    return page(c, t().players, views.playersPage(rows, sort, min, games.filter((g) => g.status === 'finished').length))
+    return page(c, t().players, views.playersPage(rows, sort, min, games.filter((g) => g.status === 'finished').length, count))
   })
 
   app.get('/players/:id', (c) => {
@@ -142,12 +149,12 @@ export function createApp(db: DatabaseSync, passcodes: Passcodes = {}) {
   })
 
   app.get('/rounds', (c) => {
-    const games = store.loadGames(db)
+    const { games, count } = chosenGames(c)
     const players = stats.playerStats(games).filter((s) => s.games >= 5).sort((a, b) => b.games - a.games)
     const placing = placingStats(games).filter((p) => p.games >= 5).sort((a, b) => b.rate - a.rate)
     const requested = Number(c.req.query('round'))
     const round = Number.isInteger(requested) && requested >= 1 && requested <= store.ROUNDS ? requested : store.ROUNDS
-    return page(c, t().rounds, views.roundsPage(stats.roundSummary(games), players, games, placing, round))
+    return page(c, t().rounds, views.roundsPage(stats.roundSummary(games), players, games, placing, round, count))
   })
 
   app.get('/records', (c) => {
@@ -157,11 +164,14 @@ export function createApp(db: DatabaseSync, passcodes: Passcodes = {}) {
     }
     const min = pick('min', views.RECORD_MINS)
     const top = pick('top', views.RECORD_TOPS)
-    const games = store.loadGames(db)
+    const { games, count } = chosenGames(c)
     const sections = recordSections(games, min, top)
-    return page(c, t().records, views.recordsPage(sections, recordCharts(games, min), min, top))
+    return page(c, t().records, views.recordsPage(sections, recordCharts(games, min), min, top, count))
   })
-  app.get('/games', (c) => page(c, t().games, views.gamesTable(store.loadGames(db).reverse())))
+  app.get('/games', (c) => {
+    const { games, count } = chosenGames(c)
+    return page(c, t().games, views.gamesPage(games.toReversed(), count))
+  })
 
   app.get('/games/new', (c) => {
     if (!canEdit(c)) return c.redirect('/login', 303)
