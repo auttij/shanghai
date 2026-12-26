@@ -7,6 +7,7 @@ services:
     user: "${APP_UID:-1000}:${APP_GID:-1000}"
     environment:
       SHANGHAI_PASSCODE: ${SHANGHAI_PASSCODE:?Set SHANGHAI_PASSCODE in .env}
+      SHANGHAI_ADMIN_PASSCODE: ${SHANGHAI_ADMIN_PASSCODE:-}
       BACKUP_DIR: /backups
     volumes:
       - ./data:/app/data

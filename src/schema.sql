@@ -9,7 +9,8 @@ CREATE TABLE IF NOT EXISTS games (
   played_on TEXT, -- ISO date, NULL if unknown
   status TEXT NOT NULL DEFAULT 'in_progress'
     CHECK (status IN ('in_progress', 'finished', 'abandoned')),
-  notes TEXT
+  notes TEXT,
+  first_dealer INTEGER REFERENCES players(id) -- NULL: the player in the first seat
 );
 
 CREATE TABLE IF NOT EXISTS game_players (

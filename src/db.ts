@@ -29,6 +29,8 @@ export type Game = {
   playedOn: string | null
   status: Status
   notes: string | null
+  /** The id of the player who deals round 1, or null for the player in the first seat. */
+  firstDealer: number | null
   players: GamePlayer[]
   roundsPlayed: number
 }
@@ -42,11 +44,13 @@ export function openDb(path: string): DatabaseSync {
   db.exec('PRAGMA foreign_keys = ON')
   if (path !== ':memory:') db.exec('PRAGMA journal_mode = WAL')
   db.exec(readFileSync(new URL('./schema.sql', import.meta.url), 'utf8'))
-  // Databases from before 2026-12-26 do not have this column.
-  const columns = db.prepare('PRAGMA table_info(scores)').all()
-  if (!columns.some((column) => column.name === 'placed')) {
-    db.exec('ALTER TABLE scores ADD COLUMN placed INTEGER CHECK (placed IN (0, 1))')
+  // Older databases do not have these columns.
+  const addColumn = (table: string, name: string, type: string) => {
+    const columns = db.prepare(`PRAGMA table_info(${table})`).all()
+    if (!columns.some((column) => column.name === name)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${name} ${type}`)
   }
+  addColumn('scores', 'placed', 'INTEGER CHECK (placed IN (0, 1))')
+  addColumn('games', 'first_dealer', 'INTEGER REFERENCES players(id)')
   return db
 }
 
@@ -79,13 +83,14 @@ export function listPlayers(db: DatabaseSync): { id: number; name: string; games
 export function loadGames(db: DatabaseSync): Game[] {
   const games = new Map<number, Game>()
   const gameRows = db
-    .prepare('SELECT id, game_number, played_on, status, notes FROM games ORDER BY game_number')
+    .prepare('SELECT id, game_number, played_on, status, notes, first_dealer FROM games ORDER BY game_number')
     .all() as unknown as {
     id: number
     game_number: number
     played_on: string | null
     status: Status
     notes: string | null
+    first_dealer: number | null
   }[]
   for (const row of gameRows) {
     games.set(row.id, {
@@ -94,6 +99,7 @@ export function loadGames(db: DatabaseSync): Game[] {
       playedOn: row.played_on,
       status: row.status,
       notes: row.notes,
+      firstDealer: row.first_dealer,
       players: [],
       roundsPlayed: 0,
     })
@@ -176,6 +182,29 @@ export function activePlayers(game: Game, round: number): GamePlayer[] {
   return game.players.filter((p) => p.leftAfterRound === null || p.leftAfterRound >= round)
 }
 
+/** Who deals a round, and who starts it. The deal moves one seat each round and skips players who have left. */
+export function dealing(game: Game, round: number): { dealer: GamePlayer; starter: GamePlayer } | null {
+  const seats = game.players
+  const next = (from: number, inRound: number) => {
+    const active = new Set(activePlayers(game, inRound))
+    for (let step = 0; step < seats.length; step++) {
+      const seat = (from + step) % seats.length
+      if (active.has(seats[seat]!)) return seat
+    }
+    return -1
+  }
+  let dealer = next(Math.max(0, seats.findIndex((p) => p.id === game.firstDealer)), 1)
+  for (let r = 2; r <= round && dealer >= 0; r++) dealer = next(dealer + 1, r)
+  if (dealer < 0) return null
+  return { dealer: seats[dealer]!, starter: seats[next(dealer + 1, round)]! }
+}
+
+export function setFirstDealer(db: DatabaseSync, game: Game, playerId: number): void {
+  if (game.status !== 'in_progress') throw new InputError(t().errors.notInProgress)
+  if (!game.players.some((p) => p.id === playerId)) throw new InputError(t().errors.notInGame)
+  db.prepare('UPDATE games SET first_dealer = ? WHERE id = ?').run(playerId, game.id)
+}
+
 /** Adds the next round, or corrects an earlier one. */
 export function saveRound(
   db: DatabaseSync,
@@ -233,6 +262,16 @@ export function toggleLeft(db: DatabaseSync, game: Game, playerId: number): void
 export function abandonGame(db: DatabaseSync, game: Game): void {
   if (game.status !== 'in_progress') throw new InputError(t().errors.notInProgress)
   db.prepare(`UPDATE games SET status = 'abandoned' WHERE id = ?`).run(game.id)
+}
+
+/** Deletes a game with its scores, and players who have no other games. The other games keep their numbers. */
+export function deleteGame(db: DatabaseSync, game: Game): void {
+  transaction(db, () => {
+    for (const table of ['scores', 'game_players']) db.prepare(`DELETE FROM ${table} WHERE game_id = ?`).run(game.id)
+    db.prepare('DELETE FROM games WHERE id = ?').run(game.id)
+    const remove = db.prepare('DELETE FROM players WHERE id = ? AND id NOT IN (SELECT player_id FROM game_players)')
+    for (const player of game.players) remove.run(player.id)
+  })
 }
 
 export function setDate(db: DatabaseSync, game: Game, playedOn: string | null): void {

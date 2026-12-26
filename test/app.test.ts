@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { createApp } from '../src/app.ts'
-import { createGame, getGame, openDb } from '../src/db.ts'
+import { createGame, dealing, getGame, openDb } from '../src/db.ts'
 import { playerStats, winners } from '../src/stats.ts'
 
 /** The new game form, with a new player in each seat. */
@@ -15,7 +15,7 @@ const seats = (...names: string[]): [string, string][] => [
 
 function setup() {
   const db = openDb(':memory:')
-  const app = createApp(db, 'secret')
+  const app = createApp(db, { editor: 'secret', admin: 'boss' })
   let cookie = ''
   const post = (path: string, body: Record<string, string> | [string, string][], origin = 'https://cards.test') =>
     app.request(path, {
@@ -23,8 +23,8 @@ function setup() {
       headers: { origin, host: 'cards.test', cookie, 'x-forwarded-proto': 'https' },
       body: new URLSearchParams(body),
     })
-  const login = async () => {
-    const response = await post('/login', { passcode: 'secret' })
+  const login = async (passcode = 'secret') => {
+    const response = await post('/login', { passcode })
     assert.equal(response.status, 303)
     const header = response.headers.get('set-cookie')!
     assert.match(header, /HttpOnly/)
@@ -51,7 +51,7 @@ test('visitors can read, but not edit', async () => {
 })
 
 test('browsers send the real origin with forms', async () => {
-  const response = await createApp(openDb(':memory:'), 'secret').request('/login')
+  const response = await createApp(openDb(':memory:'), { editor: 'secret' }).request('/login')
   assert.equal(response.headers.get('referrer-policy'), 'same-origin')
 })
 
@@ -166,4 +166,62 @@ test('a new game keeps the seat order, and mixes old and new players', async () 
   assert.match(page, /value="New &lt;name&gt;"/)
   assert.equal((await post('/games', seats('A', 'B', 'C', 'D', 'E', 'F'))).status, 400)
   assert.equal(getGame(db, 4), undefined)
+})
+
+test('only an admin can delete a game, and must confirm it', async () => {
+  const { db, post, get, login } = setup()
+  assert.equal((await post('/games/1/delete', { confirm: 'yes' })).headers.get('location'), '/login')
+  await login()
+  await post('/games', seats('Ann', 'Bob', 'Cy'))
+  await post('/games', seats('Ann', 'Bob', 'Typo'))
+  await post('/games', seats('Ann', 'Bob', 'Cy'))
+  const [ann, bob, typo] = getGame(db, 2)!.players.map((p) => p.id)
+  await post('/games/2/rounds/1', { [`p${ann}`]: '0', [`p${bob}`]: '5', [`p${typo}`]: '9' })
+
+  assert.doesNotMatch((await get('/games/2')).text, /games\/2\/delete/)
+  assert.equal((await post('/games/2/delete', { confirm: 'yes' })).status, 403)
+  assert.ok(getGame(db, 2))
+
+  await login('boss')
+  assert.match((await get('/games/2')).text, /games\/2\/delete/)
+  assert.equal((await post('/games/2/delete', {})).status, 400)
+  assert.ok(getGame(db, 2))
+  assert.equal((await post('/games/2/delete', { confirm: 'yes' })).headers.get('location'), '/games')
+  assert.equal(getGame(db, 2), undefined)
+  assert.ok(getGame(db, 1) && getGame(db, 3))
+  const names = db.prepare('SELECT name FROM players ORDER BY name').all().map((p) => p.name)
+  assert.deepEqual(names, ['Ann', 'Bob', 'Cy'], 'a player without games is removed')
+  assert.equal((await post('/games', seats('Ann', 'Bob', 'Cy'))).headers.get('location'), '/games/4', 'an admin can edit')
+})
+
+test('equal passcodes are refused, and an empty login never works', async () => {
+  assert.throws(() => createApp(openDb(':memory:'), { editor: 'x', admin: 'x' }), /must be different/)
+  const app = createApp(openDb(':memory:'))
+  const response = await app.request('/login', {
+    method: 'POST',
+    headers: { origin: 'http://x', host: 'x' },
+    body: new URLSearchParams({ passcode: '' }),
+  })
+  assert.equal(response.status, 401)
+})
+
+test('the deal moves one seat each round and skips players who left', async () => {
+  const { db, post, get, login } = setup()
+  await login()
+  await post('/games', seats('Ann', 'Bob', 'Cy', 'Dee'))
+  const names = (round: number) => {
+    const deal = dealing(getGame(db, 1)!, round)!
+    return `${deal.dealer.name} ${deal.starter.name}`
+  }
+  assert.deepEqual([1, 2, 3, 4, 5].map(names), ['Ann Bob', 'Bob Cy', 'Cy Dee', 'Dee Ann', 'Ann Bob'])
+  assert.match((await get('/games/1')).text, /Dealer: <strong>Ann<\/strong> · Starts: <strong>Bob</)
+
+  const [a, b, c, d] = getGame(db, 1)!.players.map((p) => p.id)
+  await post('/games/1/dealer', { player: String(c) })
+  assert.deepEqual([1, 2, 3].map(names), ['Cy Dee', 'Dee Ann', 'Ann Bob'])
+  assert.equal((await post('/games/1/dealer', { player: '999' })).status, 400)
+
+  await post('/games/1/rounds/1', { [`p${a}`]: '0', [`p${b}`]: '5', [`p${c}`]: '9', [`p${d}`]: '9' })
+  await post('/games/1/left', { player: String(d) })
+  assert.deepEqual([1, 2, 3].map(names), ['Cy Dee', 'Ann Bob', 'Bob Cy'])
 })

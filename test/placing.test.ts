@@ -16,7 +16,7 @@ const game: Game = {
   number: 1,
   playedOn: null,
   status: 'finished',
-  notes: null,
+  notes: null, firstDealer: null,
   roundsPlayed: 7,
   players: [
     // Round 1: Cy placed. Round 2: nobody else placed. Round 3: Bob is exactly at the limit of 55.

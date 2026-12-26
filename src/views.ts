@@ -1,7 +1,8 @@
 import { html } from 'hono/html'
+import type { Role } from './auth.ts'
 import { ratingChart } from './chart.ts'
 import type { Game } from './db.ts'
-import { activePlayers, MAX_PLAYERS, MIN_PLAYERS, ROUNDS, TARGETS } from './db.ts'
+import { activePlayers, dealing, MAX_PLAYERS, MIN_PLAYERS, ROUNDS, TARGETS } from './db.ts'
 import { scoreDots } from './dots.ts'
 import { flags } from './flags.ts'
 import type { Language } from './i18n.ts'
@@ -20,7 +21,7 @@ const rounds = Array.from({ length: ROUNDS }, (_, i) => i + 1)
 const roundHeaders = rounds.map((r) => html`<th scope="col">${r} <small class="target">${TARGETS[r - 1]}</small></th>`)
 
 /** For example "2 × three of a kind + 1 × straight flush". */
-function targetText(round: number): string {
+export function targetText(round: number): string {
   const sets = [...TARGETS[round - 1]!]
   const count = (symbol: string, name: string) => {
     const amount = sets.filter((s) => s === symbol).length
@@ -59,8 +60,10 @@ export function layout(title: string, canEdit: boolean, body: Html | Html[], url
             <a href="/games">${t().games}</a>
             <a href="/rounds">${t().rounds}</a>
             <a href="/records">${t().records}</a>
+            <a class="rules-narrow" href="/rules">${t().rules}</a>
           </nav>
           <div class="actions">
+            <a class="rules-wide" href="/rules">${t().rules}</a>
             <div class="languages" role="group" aria-label="${t().language}">
               ${(Object.keys(languageNames) as Language[]).map(
                 (code) =>
@@ -346,11 +349,40 @@ export function gamesTable(games: Game[]) {
   </div>`
 }
 
-export function gamePage(game: Game, canEdit: boolean, editRound: number | null, error?: string, entered?: Map<number, string>, choices?: Map<number, boolean>) {
+export function gamePage(
+  game: Game,
+  role: Role | null,
+  editRound: number | null,
+  error?: string,
+  entered?: Map<number, string>,
+  choices?: Map<number, boolean>,
+) {
+  const canEdit = role !== null
   const won = new Set(winners(game).map((p) => p.id))
   const formRound = editRound ?? (game.status === 'in_progress' ? game.roundsPlayed + 1 : null)
   const special = lappuLoppu(game)
   const editable = canEdit && game.status !== 'abandoned'
+  const deal = game.status === 'in_progress' ? dealing(game, game.roundsPlayed + 1) : null
+  const dealLine =
+    deal && !editRound
+      ? html`<p class="deal">
+          ${t().dealer}: <strong>${deal.dealer.name}</strong> · ${t().starts}: <strong>${deal.starter.name}</strong>
+        </p>`
+      : ''
+  const dealerForm = html`<form method="post" action="/games/${game.number}/dealer">
+    <label
+      >${t().firstDealer}
+      <select name="player">
+        ${game.players.map(
+          (p, i) =>
+            html`<option value="${p.id}" ${(game.firstDealer === null ? i === 0 : p.id === game.firstDealer) ? 'selected' : ''}>
+              ${p.name}
+            </option>`,
+        )}
+      </select></label
+    >
+    <button>${t().save}</button>
+  </form>`
   return html`
     <p>
       ${t().status[game.status]}${game.playedOn ? `, ${game.playedOn}` : ''}.
@@ -404,10 +436,12 @@ export function gamePage(game: Game, canEdit: boolean, editRound: number | null,
     ${game.players
       .filter((p) => p.leftAfterRound !== null)
       .map((p) => html`<p>${t().leftAfter(p.name, p.leftAfterRound!)}</p>`)}
+    ${editable ? '' : dealLine}
     ${editable && formRound
       ? html`<form method="post" action="/games/${game.number}/rounds/${formRound}" class="card" data-placed-limit="${PLACED_MAX}">
           <h2>${editRound ? t().correctRound(formRound) : t().roundNumber(formRound)}</h2>
           <p class="goal">${targetText(formRound)}</p>
+          ${dealLine}
           <input type="hidden" name="marked" value="" />
           ${activePlayers(game, formRound).map((p) => {
             const mark = choices ? choices.get(p.id) : editRound ? p.placed[formRound - 1] : null
@@ -453,6 +487,7 @@ export function gamePage(game: Game, canEdit: boolean, editRound: number | null,
           </form>
           ${game.status === 'in_progress'
             ? html`
+                ${dealerForm}
                 ${game.players
                   .filter((p) => p.leftAfterRound === null || p.leftAfterRound === game.roundsPlayed)
                   .map(
@@ -468,6 +503,14 @@ export function gamePage(game: Game, canEdit: boolean, editRound: number | null,
                   <button>${t().abandon}</button>
                 </form>
               `
+            : ''}
+          ${role === 'admin'
+            ? html`<form method="post" action="/games/${game.number}/delete">
+                <label
+                  ><input type="checkbox" name="confirm" value="yes" required /> ${t().confirmDelete(game.number)}</label
+                >
+                <button class="danger">${t().deleteGame}</button>
+              </form>`
             : ''}
         </details>`
       : ''}

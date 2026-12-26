@@ -107,7 +107,7 @@ tr.lappu > :first-child { background: var(--highlight); }
 :root { --highlight: light-dark(#fdeebf, #4a3f1c); }
 
 .actions { display: flex; gap: 1rem; align-items: center; margin-left: auto; }
-.actions .button, .login { text-decoration: none; }
+.actions .button, .login, .rules-wide { text-decoration: none; }
 .languages { display: flex; padding: 3px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); }
 .languages a { display: flex; padding: 6px 9px; border-radius: 999px; opacity: 0.5; }
 .languages a:hover { opacity: 0.8; }
@@ -115,4 +115,15 @@ tr.lappu > :first-child { background: var(--highlight); }
 .languages svg { display: block; width: 24px; height: 14.4px; border-radius: 2px; box-shadow: 0 0 0 1px rgb(0 0 0 / 0.2); }
 @media (max-width: 52rem) {
   header nav { order: 3; width: 100%; }
+  .rules-wide { display: none; }
 }
+@media (min-width: 52.01rem) {
+  .rules-narrow { display: none; }
+}
+.danger { background: var(--error); color: light-dark(#fff, #2a0f0b); }
+.rules > p, .rules > ul { max-width: 42rem; }
+.rules ul { margin: 0; padding-left: 1.25rem; }
+.rules li { margin: 0.35rem 0; }
+.targets td:nth-child(2), .targets th:nth-child(2) { text-align: left; }
+.narrow { max-width: 20rem; }
+.deal { margin: 0; }

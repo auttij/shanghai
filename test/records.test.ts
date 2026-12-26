@@ -14,7 +14,7 @@ function game(number: number, scores: Record<string, number[]>): Game {
     placed: [],
     total: points.reduce((a, b) => a + b, 0),
   }))
-  return { id: number, number, playedOn: null, status: 'finished', notes: null, players, roundsPlayed: 7 }
+  return { id: number, number, playedOn: null, status: 'finished', notes: null, firstDealer: null, players, roundsPlayed: 7 }
 }
 
 const games = [

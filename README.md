@@ -12,7 +12,7 @@ You need Node.js 24 or later.
 4. Start the site: `npm run dev`
 5. Open http://localhost:3000
 
-Anyone can read the site. You need the passcode to add or edit scores.
+Anyone can read the site. You need the passcode to add or edit scores. To delete games, also set `SHANGHAI_ADMIN_PASSCODE` and log in with it. The delete button is in the settings of each game.
 
 ## Rules in the code
 

@@ -13,7 +13,7 @@ function game(number: number, totals: Record<number, number>): Game {
     placed: [],
     total: Math.abs(total),
   }))
-  return { id: number, number, playedOn: null, status: 'finished', notes: null, players, roundsPlayed: 7 }
+  return { id: number, number, playedOn: null, status: 'finished', notes: null, firstDealer: null, players, roundsPlayed: 7 }
 }
 const get = (games: Game[], id: number) => ratings(games).find((p) => p.id === id)
 

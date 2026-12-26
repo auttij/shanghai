@@ -6,6 +6,7 @@ import { bodyLimit } from 'hono/body-limit'
 import { getCookie, setCookie } from 'hono/cookie'
 import { html } from 'hono/html'
 import { secureHeaders } from 'hono/secure-headers'
+import type { Passcodes } from './auth.ts'
 import { createAuth } from './auth.ts'
 import * as store from './db.ts'
 import { InputError } from './db.ts'
@@ -13,6 +14,7 @@ import { browserLanguage, inLanguage, isLanguage, t } from './i18n.ts'
 import { markToSave, placingStats } from './placing.ts'
 import { ratings } from './ratings.ts'
 import { recordSections } from './records.ts'
+import { rulesPage } from './rules.ts'
 import * as stats from './stats.ts'
 import * as views from './views.ts'
 
@@ -27,17 +29,18 @@ function pageUrl(c: Context): string {
   const url = new URL(c.req.url)
   url.searchParams.delete('lang')
   const path = url.pathname.replace(/^\/+/, '/') // "//example.com" would be another site
-  if (c.req.method !== 'GET') return path.replace(/\/(rounds\/\d+|left|abandon|date)$/, '')
+  if (c.req.method !== 'GET') return path.replace(/\/(rounds\/\d+|left|abandon|date|dealer|delete)$/, '')
   return path + url.search
 }
 
 const today = () => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Helsinki' }).format(new Date())
 
-export function createApp(db: DatabaseSync, passcode?: string) {
+export function createApp(db: DatabaseSync, passcodes: Passcodes = {}) {
   const app = new Hono()
-  const auth = createAuth(passcode)
-  const canEdit = (c: Context) => auth.check(getCookie(c, COOKIE))
-  const page = (c: Context, title: string, body: ReturnType<typeof html>, status: 200 | 400 | 401 | 404 = 200) =>
+  const auth = createAuth(passcodes)
+  const role = (c: Context) => auth.role(getCookie(c, COOKIE))
+  const canEdit = (c: Context) => role(c) !== null
+  const page = (c: Context, title: string, body: ReturnType<typeof html>, status: 200 | 400 | 401 | 403 | 404 = 200) =>
     c.html(views.layout(title, canEdit(c), body, pageUrl(c)), status)
   const findGame = (c: Context) => store.getGame(db, Number(c.req.param('number')))
   const notFound = (c: Context) => page(c, t().notFound, html`<p>${t().notFoundText}</p>`, 404)
@@ -168,7 +171,7 @@ export function createApp(db: DatabaseSync, passcode?: string) {
     if (!game) return notFound(c)
     const edit = Number(c.req.query('edit'))
     const editRound = Number.isInteger(edit) && edit >= 1 && edit <= game.roundsPlayed ? edit : null
-    return page(c, t().gameNumber(game.number), views.gamePage(game, canEdit(c), editRound))
+    return page(c, t().gameNumber(game.number), views.gamePage(game, role(c), editRound))
   })
 
   /** The "Placed" boxes, or undefined if the browser did not show them. */
@@ -193,7 +196,7 @@ export function createApp(db: DatabaseSync, passcode?: string) {
         const round = Number(c.req.param('round'))
         const entered = new Map(game.players.map((p) => [p.id, String(form.get(`p${p.id}`) ?? '')]))
         const editRound = round >= 1 && round <= game.roundsPlayed ? round : null
-        const body = views.gamePage(game, true, editRound, error.message, round ? entered : undefined, readChoices(game, form))
+        const body = views.gamePage(game, role(c), editRound, error.message, round ? entered : undefined, readChoices(game, form))
         return page(c, t().gameNumber(game.number), body, 400)
       }
     }
@@ -214,9 +217,25 @@ export function createApp(db: DatabaseSync, passcode?: string) {
       store.saveRound(db, game, round, points, marks)
     }),
   )
+  app.post('/games/:number/dealer', change((game, form) => store.setFirstDealer(db, game, Number(form.get('player')))))
   app.post('/games/:number/left', change((game, form) => store.toggleLeft(db, game, Number(form.get('player')))))
   app.post('/games/:number/abandon', change((game) => store.abandonGame(db, game)))
   app.post('/games/:number/date', change((game, form) => store.setDate(db, game, String(form.get('date') ?? '') || null)))
+
+  app.post('/games/:number/delete', async (c) => {
+    const game = findGame(c)
+    if (!game) return notFound(c)
+    const form = await c.req.formData()
+    const admin = role(c) === 'admin'
+    if (admin && form.get('confirm') === 'yes') {
+      store.deleteGame(db, game)
+      return c.redirect('/games', 303)
+    }
+    const error = admin ? t().errors.confirmDelete : t().errors.adminOnly
+    return page(c, t().gameNumber(game.number), views.gamePage(game, role(c), null, error), admin ? 400 : 403)
+  })
+
+  app.get('/rules', (c) => page(c, t().rules, rulesPage(views.targetText)))
 
   app.get('/login', (c) => page(c, t().logIn, views.loginPage(auth.enabled)))
   app.post('/login', async (c) => {
