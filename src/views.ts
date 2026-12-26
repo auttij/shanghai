@@ -673,7 +673,11 @@ const recordList = (list: RecordList) =>
                   ><a href="/players/${e.playerId}">${e.name}</a>
                   <small>${e.detail ? `${e.detail}, ` : ''}<a href="/games/${e.game}">#${e.game}</a>${
                     e.toGame ? html` ${t().to} <a href="/games/${e.toGame}">#${e.toGame}</a>` : ''
-                  }</small></span
+                  }</small>${
+                    e.stood === undefined
+                      ? ''
+                      : html`<small class="stood ${list.old ? 'old' : ''}">${list.old ? '★ ' : ''}${t().stood(e.stood)}</small>`
+                  }</span
                 >
               </li>`,
           )}
@@ -694,7 +698,7 @@ export function recordsPage(sections: RecordSection[], charts: Record<string, Ht
       ${t().recordsMinBefore} ${choices(RECORD_MINS, min, (n) => `/records?min=${n}&top=${top}`)} ${t().recordsMinAfter}
       ${choices(RECORD_TOPS, top, (n) => `/records?min=${min}&top=${n}`)}
     </p>
-    <p><small>${t().recordsHelp}<br />${t().targetsHelp}</small></p>
+    <p><small>${t().recordsHelp}<br />${t().stoodHelp}<br />${t().targetsHelp}</small></p>
     <div class="highlights">${sections.map(highlight)}</div>
     <div class="with-sections">
       <nav class="sections" aria-label="${t().sections}">

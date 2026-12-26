@@ -143,6 +143,9 @@ const en = {
   previousSection: 'Previous section',
   nextSection: 'Next section',
   recordsHelp: 'Equal results share a rank. The earlier game is listed first.',
+  stoodHelp: '★ The record has stood for at least two thirds of all games.',
+  stood: (games: number) =>
+    games === 0 ? 'Set in the latest game' : `Has stood for ${games === 1 ? '1 game' : `${games} games`}`,
   targetsHelp: 'Round targets: 3 is three of a kind, S is a straight flush.',
   noResults: 'No results.',
   to: 'to',
@@ -386,6 +389,8 @@ const fi: Strings = {
   previousSection: 'Edellinen osio',
   nextSection: 'Seuraava osio',
   recordsHelp: 'Sama tulos antaa saman sijoituksen. Aiempi peli on listalla ensin.',
+  stoodHelp: '★ Ennätys on kestänyt vähintään kaksi kolmasosaa kaikista peleistä.',
+  stood: (games) => (games === 0 ? 'Tehty viimeisimmässä pelissä' : `Kestänyt ${games === 1 ? '1 pelin' : `${games} peliä`}`),
   targetsHelp: 'Kierrosten tavoitteet: 3 on kolmoset, S on värisuora.',
   noResults: 'Ei tuloksia.',
   to: '-',

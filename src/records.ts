@@ -12,7 +12,15 @@ type Entry = {
   /** The last game, for records that span several games. */
   toGame?: number
   detail?: string
+  /** The run has not ended. */
+  open?: boolean
+  /** Only for the player who set the record first: the number of games played since then. */
+  stood?: number
 }
+
+/** A record is old when it has stood for at least two thirds of all games. With few games, no record is old. */
+const OLD_SHARE = 2 / 3
+const OLD_MIN_GAMES = 20
 
 export type RecordList = {
   title: string
@@ -20,6 +28,8 @@ export type RecordList = {
   entries: (Entry & { rank: number })[]
   /** Names of all players who share the first rank. */
   leaders: string[]
+  /** The record has stood for a long time. */
+  old: boolean
 }
 export type RecordSection = {
   id: string
@@ -136,7 +146,7 @@ function gameStreaks(games: Game[], won: boolean): Entry[] {
       streak.toGame = game.number
     }
   }
-  for (const streak of open.values()) streak.detail = t().stillGoing
+  for (const streak of open.values()) Object.assign(streak, { detail: t().stillGoing, open: true })
   return all.filter((streak) => streak.value > 1)
 }
 
@@ -155,7 +165,7 @@ function attendance(games: Game[]): Entry[] {
     }
     open = next
   }
-  for (const streak of open.values()) streak.detail = t().stillGoing
+  for (const streak of open.values()) Object.assign(streak, { detail: t().stillGoing, open: true })
   return all.filter((streak) => streak.value > 1)
 }
 
@@ -188,15 +198,31 @@ export function recordSections(allGames: Game[], minGames: number, top: number):
   const games = finished(allGames)
   const eligible = eligiblePlayers(games, minGames)
 
-  const list = (title: string, order: 'low' | 'high', entries: Entry[], about?: string): RecordList => {
+  /** The first entry that reached the best result. None if that run is still going, because the record still grows. */
+  const holder = (best: Entry[]) => {
+    const end = (e: Entry) => e.toGame ?? e.game
+    const first = best.reduce<Entry | undefined>((a, b) => (a && end(a) <= end(b) ? a : b), undefined)
+    return first?.open ? undefined : first
+  }
+
+  /** `career` is for counts over all games. They grow bit by bit, so nobody set them in one game. */
+  const list = (title: string, order: 'low' | 'high', entries: Entry[], about?: string, career = false): RecordList => {
     const sorted = entries
       .filter((e) => eligible.has(e.playerId))
       .sort((a, b) => (order === 'low' ? a.value - b.value : b.value - a.value) || a.game - b.game)
+    const best = sorted.filter((e) => e.value === sorted[0]!.value)
+    const first = career ? undefined : holder(best)
+    const stood = first && games.filter((g) => g.number > (first.toGame ?? first.game)).length
     return {
       title,
       about,
-      leaders: [...new Set(sorted.filter((e) => e.value === sorted[0]!.value).map((e) => e.name))],
-      entries: sorted.slice(0, top).map((e) => ({ ...e, rank: sorted.findIndex((x) => x.value === e.value) + 1 })),
+      leaders: [...new Set(best.map((e) => e.name))],
+      old: stood !== undefined && stood >= Math.max(OLD_MIN_GAMES, games.length * OLD_SHARE),
+      entries: sorted.slice(0, top).map((e) => ({
+        ...e,
+        rank: sorted.findIndex((x) => x.value === e.value) + 1,
+        stood: e === first ? stood : undefined,
+      })),
     }
   }
   const totals = (pick: (game: Game) => GamePlayer[]) => games.flatMap((g) => pick(g).map((p) => entry(g, p, p.total)))
@@ -251,7 +277,7 @@ export function recordSections(allGames: Game[], minGames: number, top: number):
       id: 'lappu-loppu',
       title: t().lappuLoppu,
       lists: [
-        list(t().record.mostLappu, 'high', lappu.career, t().record.lappuAbout),
+        list(t().record.mostLappu, 'high', lappu.career, t().record.lappuAbout, true),
         list(t().record.lappuInGame, 'high', lappu.inGame, t().record.lappuInGameAbout),
         list(t().record.lappuCost, 'high', lappu.biggest, t().record.lappuCostAbout),
       ],

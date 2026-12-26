@@ -106,3 +106,21 @@ test('charts work without games or players, and escape names', () => {
   const evil = games.map((g) => ({ ...g, players: g.players.map((p) => ({ ...p, name: `<b>"${p.name}` })) }))
   for (const id of Object.keys(recordCharts(evil, 1))) assert.doesNotMatch(chartText(id, evil), /<b>/, id)
 })
+
+test('how long a record has stood', () => {
+  const quiet = (n: number) => game(n, { Ann: [10, 0, 10, 10, 10, 10, 10], Bob: [0, 20, 20, 20, 20, 20, 20] })
+  const find = (all: Game[], title: string) =>
+    recordSections(all, 1, 10).flatMap((s) => s.lists).find((l) => l.title === title)!
+  const stood = (all: Game[], title: string) => find(all, title).entries.map((e) => e.stood).filter((n) => n !== undefined)
+
+  assert.deepEqual(stood(games, 'Biggest wins'), [0], 'set in the latest game')
+  assert.deepEqual(stood(games, 'Biggest comebacks'), [2])
+  assert.deepEqual(stood(games, 'Most wins in a row'), [1], 'counts from the end of the first of two equal runs')
+  assert.deepEqual(stood(games, 'Most games played in a row'), [], 'still going')
+  assert.equal(find(games, 'Biggest comebacks').old, false, 'too few games')
+
+  const many = [...games, ...Array.from({ length: 25 }, (_, i) => quiet(i + 4))]
+  assert.deepEqual(stood(many, 'Biggest comebacks'), [27])
+  assert.equal(find(many, 'Biggest comebacks').old, true)
+  assert.deepEqual(stood(many, 'Most Lappu & Loppu'), [], 'a count over all games')
+})
