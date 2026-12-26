@@ -54,7 +54,9 @@ const en = {
   gameNow: 'Game in progress',
   latestPlaces: 'Latest',
   rankingHelp: (games: number, certain: number) =>
-    `“Latest” shows the places in up to ${games} latest games, the newest last. Click a heading to change the order. The green numbers are the best of these players. A rating with a question mark is uncertain, because it comes from fewer than ${certain} games. It has no place.`,
+    `“Latest” shows the places in up to ${games} latest games, the newest last. The arrows show how places changed in the newest game. Click a heading to change the order. The green numbers are the best of these players. A rating with a question mark is uncertain, because it comes from fewer than ${certain} games. It has no place.`,
+  movedUp: (places: number) => `Up ${places} in the newest game`,
+  movedDown: (places: number) => `Down ${places} in the newest game`,
   rankingMore: 'How the rating and the fair win rate work',
   minGamesBefore: 'Show players with at least',
   minGamesAfter: 'games',
@@ -363,7 +365,9 @@ const fi: Strings = {
   gameNow: 'Peli kesken',
   latestPlaces: 'Viimeksi',
   rankingHelp: (games, certain) =>
-    `”Viimeksi” näyttää sijat enintään ${games} viimeisimmässä pelissä, uusin viimeisenä. Vaihda järjestystä otsikosta. Vihreät luvut ovat näiden pelaajien parhaat. Kysymysmerkki tarkoittaa, että vahvuusluku on epävarma, koska pelejä on alle ${certain}. Silloin sillä ei ole sijaa.`,
+    `”Viimeksi” näyttää sijat enintään ${games} viimeisimmässä pelissä, uusin viimeisenä. Nuolet näyttävät, miten sijat muuttuivat uusimmassa pelissä. Vaihda järjestystä otsikosta. Vihreät luvut ovat näiden pelaajien parhaat. Kysymysmerkki tarkoittaa, että vahvuusluku on epävarma, koska pelejä on alle ${certain}. Silloin sillä ei ole sijaa.`,
+  movedUp: (places) => `Nousi uusimmassa pelissä: ${places}`,
+  movedDown: (places) => `Laski uusimmassa pelissä: ${places}`,
   rankingMore: 'Näin vahvuusluku ja voittokerroin (Kerroin) toimivat',
   minGamesBefore: 'Näytä pelaajat, joilla on vähintään',
   minGamesAfter: 'peliä',

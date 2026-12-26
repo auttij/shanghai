@@ -254,4 +254,9 @@ tr.lappu > :first-child { background: var(--highlight); }
 .ranking tbody tr:hover > td:not([class^='medal']) { background: var(--panel); }
 .leads { padding: 0 0.5rem; margin-right: -0.5rem; border-radius: 999px; background: var(--panel-head); color: var(--accent); font-weight: 700; }
 .newest { display: flex; flex-wrap: wrap; gap: 0.25rem 0.75rem; align-items: center; padding: 0.6rem 1rem; }
-.ranking thead th { white-space: normal; vertical-align: bottom; }
+@media (min-width: 52.01rem) {
+  .ranking thead th { white-space: normal; vertical-align: bottom; }
+}
+.move { margin-left: 0.15rem; font-size: 0.75rem; font-weight: 600; }
+.move.up { color: var(--accent); }
+.move.down { color: var(--error); }

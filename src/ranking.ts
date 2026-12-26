@@ -4,7 +4,7 @@ import { placingStats } from './placing.ts'
 import type { PlayerRating } from './ratings.ts'
 import { CERTAIN_GAMES, ratings } from './ratings.ts'
 import type { PlayerStats } from './stats.ts'
-import { playerStats } from './stats.ts'
+import { finished, playerStats } from './stats.ts'
 
 /** Everything that the table of players shows about one player. */
 export type PlayerRow = { stats: PlayerStats; rating: PlayerRating; placing: PlacingStats }
@@ -46,4 +46,15 @@ export function ranking(games: Game[], sort: Sort, min: number): RankedPlayer[] 
         b.stats.games - a.stats.games ||
         a.stats.name.localeCompare(b.stats.name),
     )
+}
+
+/** How many places each player moved up (or down, if negative) in the newest finished game. Only players who moved. */
+export function moves(games: Game[], sort: Sort, min: number): Map<number, number> {
+  const before = new Map(ranking(finished(games).slice(0, -1), sort, min).map((p) => [p.stats.id, p.place]))
+  return new Map(
+    ranking(games, sort, min).flatMap((p) => {
+      const old = before.get(p.stats.id)
+      return old && p.place && old !== p.place ? [[p.stats.id, old - p.place] as const] : []
+    }),
+  )
 }

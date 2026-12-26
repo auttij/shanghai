@@ -156,8 +156,24 @@ function newestGame(games: Game[]) {
   </div>`
 }
 
-/** `games` are the chosen games. */
-export function playersPage(players: RankedPlayer[], sort: Sort, min: number, games: Game[], count: CountChoice) {
+/** An arrow for a player who moved up or down in the newest game. */
+function moveArrow(places: number | undefined) {
+  if (!places) return ''
+  const text = places > 0 ? t().movedUp(places) : t().movedDown(-places)
+  return html`<span class="move ${places > 0 ? 'up' : 'down'}" role="img" aria-label="${text}" title="${text}"
+    >${places > 0 ? '▲' : '▼'}${Math.abs(places)}</span
+  >`
+}
+
+/** `games` are the chosen games. `moved` has the places that players moved in the newest game. */
+export function playersPage(
+  players: RankedPlayer[],
+  moved: Map<number, number>,
+  sort: Sort,
+  min: number,
+  games: Game[],
+  count: CountChoice,
+) {
   const cells: Record<Sort, (p: RankedPlayer) => string | number> = {
     rating: (p) => ratingText(p.rating),
     games: (p) => p.stats.games,
@@ -209,6 +225,7 @@ export function playersPage(players: RankedPlayer[], sort: Sort, min: number, ga
             return html`<tr>
               <th scope="row" class="${medal}">
                 <span class="place">${p.place ? `${p.place}.` : ''}</span> <a href="/players/${id}${query}">${name}</a>
+                ${moveArrow(moved.get(id))}
               </th>
               <td><span class="latest">${placeSquares(playerResults(games, id).slice(-LATEST_PLACES), true)}</span></td>
               ${columns.map((key) => {

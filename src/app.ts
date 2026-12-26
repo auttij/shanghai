@@ -14,7 +14,7 @@ import { browserLanguage, inLanguage, isLanguage, t } from './i18n.ts'
 import { markToSave, placingStats } from './placing.ts'
 import { playerPage } from './player.ts'
 import type { Sort } from './ranking.ts'
-import { ranking, SORTS } from './ranking.ts'
+import { moves, ranking, SORTS } from './ranking.ts'
 import { ratings } from './ratings.ts'
 import { recordCharts } from './record-charts.ts'
 import { accolades, personalBests, recordSections } from './records.ts'
@@ -112,7 +112,7 @@ export function createApp(db: DatabaseSync, passcodes: Passcodes = {}) {
     const requested = c.req.query('sort') ?? ''
     const sort: Sort = Object.hasOwn(SORTS, requested) ? (requested as Sort) : 'rating'
     const min = Math.max(1, Number.parseInt(c.req.query('min') ?? '', 10) || views.DEFAULT_MIN)
-    return page(c, t().players, views.playersPage(ranking(games, sort, min), sort, min, games, count))
+    return page(c, t().players, views.playersPage(ranking(games, sort, min), moves(games, sort, min), sort, min, games, count))
   })
 
   app.get('/players/:id', (c) => {
