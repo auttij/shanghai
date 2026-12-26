@@ -140,6 +140,25 @@ function gameStreaks(games: Game[], won: boolean): Entry[] {
   return all.filter((streak) => streak.value > 1)
 }
 
+/** Runs of games in a row that a player took part in, also if they left early. */
+function attendance(games: Game[]): Entry[] {
+  let open = new Map<number, Entry>()
+  const all: Entry[] = []
+  for (const game of games) {
+    const next = new Map<number, Entry>()
+    for (const player of game.players) {
+      const streak = open.get(player.id) ?? entry(game, player, 0)
+      if (!streak.value) all.push(streak)
+      streak.value++
+      streak.toGame = game.number
+      next.set(player.id, streak)
+    }
+    open = next
+  }
+  for (const streak of open.values()) streak.detail = t().stillGoing
+  return all.filter((streak) => streak.value > 1)
+}
+
 function lappuEntries(games: Game[]) {
   const all = games.flatMap(lappuLoppu)
   const group = (key: (x: (typeof all)[number]) => string) => {
@@ -217,6 +236,7 @@ export function recordSections(allGames: Game[], minGames: number, top: number):
         list(t().record.winStreak, 'high', gameStreaks(games, true), t().record.streakAbout),
         list(t().record.loseStreak, 'high', gameStreaks(games, false), t().record.streakAbout),
         list(t().record.roundStreak, 'high', games.flatMap(roundRuns), t().record.inOneGame),
+        list(t().record.attendance, 'high', attendance(games), t().record.attendanceAbout),
       ],
     },
     {
