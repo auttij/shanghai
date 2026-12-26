@@ -1,4 +1,5 @@
 import { html } from 'hono/html'
+import { t } from './i18n.ts'
 import type { PlayerRating } from './ratings.ts'
 import { START } from './ratings.ts'
 
@@ -23,7 +24,7 @@ function values(player: PlayerRating, games: number[]): (number | null)[] {
  */
 export function ratingChart(all: PlayerRating[], shown: PlayerRating[], others: PlayerRating[] = []) {
   const games = [...new Set(all.flatMap((p) => p.history.map((h) => h.game)))].sort((a, b) => a - b)
-  if (!games.length || !shown.length) return html`<p>No rated games yet.</p>`
+  if (!games.length || !shown.length) return html`<p>${t().noRatings}</p>`
 
   const lines = [...others.map((p) => ({ p, slot: 0 })), ...shown.map((p, i) => ({ p, slot: i + 1 }))].map((line) => ({
     ...line,
@@ -59,7 +60,7 @@ export function ratingChart(all: PlayerRating[], shown: PlayerRating[], others: 
   const data = {
     left: BOX.left / WIDTH,
     right: BOX.right / WIDTH,
-    shown: shown.map((p) => p.name),
+    text: { game: t().game, missed: t().didNotPlay },
     games: games.map((game, i) => ({
       game,
       rows: [
@@ -78,7 +79,7 @@ export function ratingChart(all: PlayerRating[], shown: PlayerRating[], others: 
     ${shown.length > 1 || others.length
       ? html`<ul class="legend">
           ${shown.map((p, i) => html`<li><span class="key s${i + 1}"></span>${p.name}</li>`)}
-          ${others.length ? html`<li><span class="key s0"></span>Others</li>` : ''}
+          ${others.length ? html`<li><span class="key s0"></span>${t().others}</li>` : ''}
         </ul>`
       : ''}
     <div class="scroll">
@@ -87,7 +88,7 @@ export function ratingChart(all: PlayerRating[], shown: PlayerRating[], others: 
           viewBox="0 0 ${WIDTH} ${HEIGHT}"
           role="img"
           tabindex="0"
-          aria-label="Rating after each game for ${shown.map((p) => p.name).join(', ')}. Use the arrow keys to read each game."
+          aria-label="${t().ratingAria(shown.map((p) => p.name).join(', '))}"
         >
           ${ticks.map(
             (t) =>
@@ -110,6 +111,6 @@ export function ratingChart(all: PlayerRating[], shown: PlayerRating[], others: 
         <div class="tip" role="status" hidden></div>
       </div>
     </div>
-    <figcaption><small>Rating after each game. The dashed line is the starting rating, ${START}.</small></figcaption>
+    <figcaption><small>${t().ratingCaption(START)}</small></figcaption>
   </figure>`
 }

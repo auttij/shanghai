@@ -9,6 +9,7 @@ import { secureHeaders } from 'hono/secure-headers'
 import { createAuth } from './auth.ts'
 import * as store from './db.ts'
 import { InputError } from './db.ts'
+import { browserLanguage, inLanguage, isLanguage, t } from './i18n.ts'
 import { markToSave, placingStats } from './placing.ts'
 import { ratings } from './ratings.ts'
 import { recordSections } from './records.ts'
@@ -21,6 +22,15 @@ const css = readFileSync(new URL('../public/style.css', import.meta.url), 'utf8'
 const chartJs = readFileSync(new URL('../public/chart.js', import.meta.url), 'utf8')
 const entryJs = readFileSync(new URL('../public/entry.js', import.meta.url), 'utf8')
 
+/** The address of the page that a request shows, without the language. A failed form shows the page of its game. */
+function pageUrl(c: Context): string {
+  const url = new URL(c.req.url)
+  url.searchParams.delete('lang')
+  const path = url.pathname.replace(/^\/+/, '/') // "//example.com" would be another site
+  if (c.req.method !== 'GET') return path.replace(/\/(rounds\/\d+|left|abandon|date)$/, '')
+  return path + url.search
+}
+
 const today = () => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Helsinki' }).format(new Date())
 
 export function createApp(db: DatabaseSync, passcode?: string) {
@@ -28,9 +38,9 @@ export function createApp(db: DatabaseSync, passcode?: string) {
   const auth = createAuth(passcode)
   const canEdit = (c: Context) => auth.check(getCookie(c, COOKIE))
   const page = (c: Context, title: string, body: ReturnType<typeof html>, status: 200 | 400 | 401 | 404 = 200) =>
-    c.html(views.layout(title, canEdit(c), body), status)
+    c.html(views.layout(title, canEdit(c), body, pageUrl(c)), status)
   const findGame = (c: Context) => store.getGame(db, Number(c.req.param('number')))
-  const notFound = (c: Context) => page(c, 'Not found', html`<p>This page does not exist.</p>`, 404)
+  const notFound = (c: Context) => page(c, t().notFound, html`<p>${t().notFoundText}</p>`, 404)
 
   app.use(
     secureHeaders({
@@ -40,6 +50,15 @@ export function createApp(db: DatabaseSync, passcode?: string) {
     }),
   )
   app.use(bodyLimit({ maxSize: 64 * 1024 }))
+  app.use(async (c, next) => {
+    const chosen = c.req.query('lang')
+    if (c.req.method === 'GET' && isLanguage(chosen)) {
+      setCookie(c, 'lang', chosen, { sameSite: 'Lax', path: '/', maxAge: 365 * 24 * 60 * 60 })
+      return c.redirect(pageUrl(c), 303)
+    }
+    const saved = getCookie(c, 'lang')
+    return inLanguage(isLanguage(saved) ? saved : browserLanguage(c.req.header('accept-language')), next)
+  })
   app.use(async (c, next) => {
     if (c.req.method !== 'POST') return next()
     // Compare hosts only: behind a tunnel, the app sees http while the browser uses https.
@@ -61,7 +80,7 @@ export function createApp(db: DatabaseSync, passcode?: string) {
     const requested = c.req.query('sort') ?? ''
     const sort: views.Sort = Object.hasOwn(views.SORTS, requested) ? (requested as views.Sort) : 'games'
     const min = Math.max(1, Number.parseInt(c.req.query('min') ?? '', 10) || 3)
-    const { value } = views.SORTS[sort]
+    const value = views.SORTS[sort]
     const rows = stats
       .playerStats(games)
       .filter((s) => s.games >= min)
@@ -69,7 +88,7 @@ export function createApp(db: DatabaseSync, passcode?: string) {
         const [x, y] = [value(a), value(b)]
         return x === y ? b.games - a.games || a.name.localeCompare(b.name) : x - y
       })
-    return page(c, 'Players', views.playersPage(rows, sort, min, games.filter((g) => g.status === 'finished').length))
+    return page(c, t().players, views.playersPage(rows, sort, min, games.filter((g) => g.status === 'finished').length))
   })
 
   app.get('/players/:id', (c) => {
@@ -101,7 +120,7 @@ export function createApp(db: DatabaseSync, passcode?: string) {
       .flatMap((id) => all.find((p) => p.id === id) ?? [])
       .slice(0, 3)
     const mostGames = [...all].sort((a, b) => b.games - a.games).slice(0, 3)
-    return page(c, 'Ratings', views.ratingsPage(all, chosen.length ? chosen : mostGames))
+    return page(c, t().ratings, views.ratingsPage(all, chosen.length ? chosen : mostGames))
   })
 
   app.get('/rounds', (c) => {
@@ -110,7 +129,7 @@ export function createApp(db: DatabaseSync, passcode?: string) {
     const placing = placingStats(games).filter((p) => p.games >= 5).sort((a, b) => b.rate - a.rate)
     const requested = Number(c.req.query('round'))
     const round = Number.isInteger(requested) && requested >= 1 && requested <= store.ROUNDS ? requested : store.ROUNDS
-    return page(c, 'Rounds', views.roundsPage(stats.roundSummary(games), players, games, placing, round))
+    return page(c, t().rounds, views.roundsPage(stats.roundSummary(games), players, games, placing, round))
   })
 
   app.get('/records', (c) => {
@@ -120,13 +139,13 @@ export function createApp(db: DatabaseSync, passcode?: string) {
     }
     const min = pick('min', views.RECORD_MINS)
     const top = pick('top', views.RECORD_TOPS)
-    return page(c, 'Records', views.recordsPage(recordSections(store.loadGames(db), min, top), min, top))
+    return page(c, t().records, views.recordsPage(recordSections(store.loadGames(db), min, top), min, top))
   })
-  app.get('/games', (c) => page(c, 'Games', views.gamesTable(store.loadGames(db).reverse())))
+  app.get('/games', (c) => page(c, t().games, views.gamesTable(store.loadGames(db).reverse())))
 
   app.get('/games/new', (c) => {
     if (!canEdit(c)) return c.redirect('/login', 303)
-    return page(c, 'New game', views.newGamePage(store.listPlayers(db), today()))
+    return page(c, t().newGame, views.newGamePage(store.listPlayers(db), today()))
   })
 
   app.post('/games', async (c) => {
@@ -139,7 +158,7 @@ export function createApp(db: DatabaseSync, passcode?: string) {
       return c.redirect(`/games/${number}`, 303)
     } catch (error) {
       if (!(error instanceof InputError)) throw error
-      return page(c, 'New game', views.newGamePage(store.listPlayers(db), date, error.message, chosen, added), 400)
+      return page(c, t().newGame, views.newGamePage(store.listPlayers(db), date, error.message, chosen, added), 400)
     }
   })
 
@@ -148,7 +167,7 @@ export function createApp(db: DatabaseSync, passcode?: string) {
     if (!game) return notFound(c)
     const edit = Number(c.req.query('edit'))
     const editRound = Number.isInteger(edit) && edit >= 1 && edit <= game.roundsPlayed ? edit : null
-    return page(c, `Game ${game.number}`, views.gamePage(game, canEdit(c), editRound))
+    return page(c, t().gameNumber(game.number), views.gamePage(game, canEdit(c), editRound))
   })
 
   /** The "Placed" boxes, or undefined if the browser did not show them. */
@@ -174,7 +193,7 @@ export function createApp(db: DatabaseSync, passcode?: string) {
         const entered = new Map(game.players.map((p) => [p.id, String(form.get(`p${p.id}`) ?? '')]))
         const editRound = round >= 1 && round <= game.roundsPlayed ? round : null
         const body = views.gamePage(game, true, editRound, error.message, round ? entered : undefined, readChoices(game, form))
-        return page(c, `Game ${game.number}`, body, 400)
+        return page(c, t().gameNumber(game.number), body, 400)
       }
     }
 
@@ -198,11 +217,11 @@ export function createApp(db: DatabaseSync, passcode?: string) {
   app.post('/games/:number/abandon', change((game) => store.abandonGame(db, game)))
   app.post('/games/:number/date', change((game, form) => store.setDate(db, game, String(form.get('date') ?? '') || null)))
 
-  app.get('/login', (c) => page(c, 'Log in', views.loginPage(auth.enabled)))
+  app.get('/login', (c) => page(c, t().logIn, views.loginPage(auth.enabled)))
   app.post('/login', async (c) => {
     const form = await c.req.formData()
     const result = auth.login(String(form.get('passcode') ?? ''))
-    if ('error' in result) return page(c, 'Log in', views.loginPage(auth.enabled, result.error), 401)
+    if ('error' in result) return page(c, t().logIn, views.loginPage(auth.enabled, result.error), 401)
     setCookie(c, COOKIE, result.token, {
       httpOnly: true,
       sameSite: 'Lax',

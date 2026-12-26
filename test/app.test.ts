@@ -66,7 +66,7 @@ test('a full game, with a player who leaves early and a tie', async () => {
 
   assert.match((await get('/games/1')).text, /2 × three of a kind</)
   assert.equal((await round(1, 10, 20, 0)).status, 303)
-  assert.match((await get('/games/1')).text, /1 × three of a kind \+ 1 × straight</)
+  assert.match((await get('/games/1')).text, /1 × three of a kind \+ 1 × straight flush</)
   assert.equal((await post('/games/1/left', { player: String(cy) })).status, 303)
   assert.equal((await post('/games/1/left', { player: String(bob) })).status, 400, 'two players must stay')
   for (let n = 2; n <= 7; n++) assert.equal((await round(n, n % 2 ? 0 : 10, n % 2 ? 10 : 0)).status, 303)
@@ -106,11 +106,11 @@ test('placed marks are saved with the round, and can be changed', async () => {
   assert.deepEqual(marks(), [null, false, false])
   const { text } = await get('/games/1')
   assert.match(text, /not placed/)
-  assert.match(text, /Lappu & Loppu:<\/strong> Ann, round 1/)
+  assert.match(text, /Lappu &amp; Loppu:<\/strong> Ann, round 1/)
 
   assert.equal((await save('48', [bob])).status, 303)
   assert.deepEqual(marks(), [null, true, false])
-  assert.doesNotMatch((await get('/games/1')).text, /Lappu & Loppu:/)
+  assert.doesNotMatch((await get('/games/1')).text, /Lappu &amp; Loppu:/)
 
   // Two players with 0: the corrected box is kept, and the others still follow the points.
   const failed = await save('0', [cy])

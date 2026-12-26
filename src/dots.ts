@@ -1,5 +1,6 @@
 import { html } from 'hono/html'
 import type { Game } from './db.ts'
+import { t } from './i18n.ts'
 import { hasPlaced, PLACED_MAX } from './placing.ts'
 import { finished } from './stats.ts'
 
@@ -16,7 +17,7 @@ export function scoreDots(allGames: Game[], round: number) {
       return points ? [{ points, name: p.name, game: game.number, placed: hasPlaced(p, round) }] : []
     }),
   )
-  if (!scores.length) return html`<p>No scores yet.</p>`
+  if (!scores.length) return html`<p>${t().noScores}</p>`
 
   // One column for every two points, with the dots stacked from the bottom.
   const max = Math.ceil((Math.max(...scores.map((s) => s.points)) + 1) / 20) * 20
@@ -35,25 +36,24 @@ export function scoreDots(allGames: Game[], round: number) {
   const under = scores.filter((s) => s.placed).length
   const cut = x(PLACED_MAX + 1)
 
-  return html`<figure class="chart" data-dots>
+  return html`<figure class="chart" data-dots="${t().game}">
     <ul class="legend">
-      <li><span class="key round s1"></span>Placed their cards: ${under}</li>
-      <li><span class="key round s2"></span>Could not place: ${scores.length - under}</li>
+      <li><span class="key round s1"></span>${t().placedCount(under)}</li>
+      <li><span class="key round s2"></span>${t().notPlacedCount(scores.length - under)}</li>
     </ul>
     <div class="scroll">
       <div class="plot">
         <svg
           viewBox="0 0 ${WIDTH} ${base + 28}"
           role="img"
-          aria-label="Scores in round ${round}. ${under} players placed their cards, and ${scores.length -
-          under} did not."
+          aria-label="${t().dotsAria(round, under, scores.length - under)}"
         >
           <line class="grid" x1="${LEFT}" x2="${RIGHT}" y1="${base}" y2="${base}" />
           ${Array.from({ length: max / 20 + 1 }, (_, i) => i * 20).map(
             (t) => html`<text x="${x(t)}" y="${base + 20}" text-anchor="middle">${t}</text>`,
           )}
           <line class="start" x1="${cut}" x2="${cut}" y1="8" y2="${base}" />
-          <text x="${cut + 8}" y="18">Estimated limit: ${PLACED_MAX}</text>
+          <text x="${cut + 8}" y="18">${t().estimatedLimit(PLACED_MAX)}</text>
           ${stacked.map(
             (s) =>
               html`<circle
@@ -69,7 +69,7 @@ export function scoreDots(allGames: Game[], round: number) {
       </div>
     </div>
     <figcaption>
-      <small>Each dot is one player in one game. The round winners, with 0 points, are not shown.</small>
+      <small>${t().dotsCaption}</small>
     </figcaption>
   </figure>`
 }

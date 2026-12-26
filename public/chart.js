@@ -17,7 +17,7 @@ function placeTip(tip, scroller, x) {
 
 // Rating chart
 for (const figure of document.querySelectorAll('[data-chart]')) {
-  const { left, right, games } = JSON.parse(figure.dataset.chart)
+  const { left, right, games, text } = JSON.parse(figure.dataset.chart)
   const svg = figure.querySelector('svg')
   const cross = figure.querySelector('.cross')
   const tip = figure.querySelector('.tip')
@@ -38,13 +38,13 @@ for (const figure of document.querySelectorAll('[data-chart]')) {
     cross.setAttribute('visibility', 'visible')
 
     tip.replaceChildren()
-    add(tip, 'div', 'tip-title', `Game ${game}`)
+    add(tip, 'div', 'tip-title', `${text.game} ${game}`)
     for (const row of rows) {
       const line = add(tip, 'div', 'tip-row')
       add(line, 'span', `key s${row.slot}`)
       add(line, 'strong', '', row.rating)
       add(line, 'span', '', row.name)
-      const change = row.change === null ? 'did not play' : (row.change > 0 ? '+' : '') + row.change
+      const change = row.change === null ? text.missed : (row.change > 0 ? '+' : '') + row.change
       add(line, 'small', '', change)
     }
     tip.hidden = false
@@ -100,7 +100,7 @@ for (const figure of document.querySelectorAll('[data-dots]')) {
     const line = add(tip, 'div', '')
     add(line, 'strong', '', points)
     line.append(` ${name} `)
-    add(line, 'small', '', `game ${game}`)
+    add(line, 'small', '', `${figure.dataset.dots.toLowerCase()} ${game}`)
     placeTip(tip, scroller, (dot.x / svg.viewBox.baseVal.width) * svg.clientWidth)
   }
 

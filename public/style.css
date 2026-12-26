@@ -104,3 +104,4 @@ select { font: inherit; color: var(--text); padding: 0.45rem 0.6rem; border: 1px
 .lappu > * { background: var(--highlight); }
 tr.lappu > :first-child { background: var(--highlight); }
 :root { --highlight: light-dark(#fdeebf, #4a3f1c); }
+.language { color: var(--muted); }

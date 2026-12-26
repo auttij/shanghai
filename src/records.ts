@@ -1,5 +1,6 @@
 import type { Game, GamePlayer } from './db.ts'
 import { ROUNDS, TARGETS } from './db.ts'
+import { t } from './i18n.ts'
 import { lappuLoppu } from './placing.ts'
 import { finished, stayed, winners } from './stats.ts'
 
@@ -25,8 +26,8 @@ const entry = (game: Game, player: GamePlayer, value: number, detail?: string): 
 })
 
 /** For example "round 4 (333)". */
-const roundName = (round: number) => `round ${round} (${TARGETS[round - 1]})`
-const names = (players: GamePlayer[]) => players.map((p) => p.name).join(' and ')
+const roundName = (round: number) => t().inRound(round, TARGETS[round - 1]!)
+const names = (players: GamePlayer[]) => players.map((p) => p.name).join(` ${t().and} `)
 const zeros = (player: GamePlayer) => player.scores.filter((points) => points === 0).length
 const runningTotal = (player: GamePlayer, round: number) =>
   player.scores.slice(0, round).reduce((sum, points) => sum + points, 0)
@@ -48,10 +49,10 @@ function runnersUp(game: Game): GamePlayer[] {
 function margins(game: Game): Entry[] {
   const won = winners(game)
   if (won.length > 1) {
-    return won.map((p) => entry(game, p, 0, `tied with ${names(won.filter((other) => other !== p))}`))
+    return won.map((p) => entry(game, p, 0, t().tiedWith(names(won.filter((other) => other !== p)))))
   }
   const second = runnersUp(game)
-  return won.map((p) => entry(game, p, second[0]!.total - p.total, `ahead of ${names(second)}`))
+  return won.map((p) => entry(game, p, second[0]!.total - p.total, t().aheadOf(names(second))))
 }
 
 /** The most points each winner was behind the leader, after any round. */
@@ -63,7 +64,7 @@ function comebacks(game: Game): Entry[] {
       const gap = runningTotal(winner, round) - lowest
       if (gap > best.gap) best = { gap, round }
     }
-    return best.gap ? [entry(game, winner, best.gap, `after ${roundName(best.round)}`)] : []
+    return best.gap ? [entry(game, winner, best.gap, t().afterRound(best.round, TARGETS[best.round - 1]!))] : []
   })
 }
 
@@ -76,7 +77,7 @@ function lostLeads(game: Game): Entry[] {
       const gap = next - runningTotal(loser, round)
       if (gap > best.gap) best = { gap, round }
     }
-    return best.gap ? [entry(game, loser, best.gap, `after ${roundName(best.round)}`)] : []
+    return best.gap ? [entry(game, loser, best.gap, t().afterRound(best.round, TARGETS[best.round - 1]!))] : []
   })
 }
 
@@ -90,7 +91,7 @@ function roundRuns(game: Game): Entry[] {
       run = points === 0 ? run + 1 : 0
       if (run > best) [best, end] = [run, i + 1]
     })
-    return best > 1 ? [entry(game, player, best, `rounds ${end - best + 1} to ${end}`)] : []
+    return best > 1 ? [entry(game, player, best, t().roundRange(end - best + 1, end))] : []
   })
 }
 
@@ -115,11 +116,9 @@ function gameStreaks(games: Game[], won: boolean): Entry[] {
       streak.toGame = game.number
     }
   }
-  for (const streak of open.values()) streak.detail = 'still going'
+  for (const streak of open.values()) streak.detail = t().stillGoing
   return all.filter((streak) => streak.value > 1)
 }
-
-const LAPPU = 'Ended the round before anyone else placed their cards. Estimated from the scores.'
 
 function lappuEntries(games: Game[]) {
   const all = games.flatMap(lappuLoppu)
@@ -130,10 +129,10 @@ function lappuEntries(games: Game[]) {
   }
   const base = (x: (typeof all)[number]) => ({ playerId: x.playerId, name: x.name, game: x.game.number })
   return {
-    career: group((x) => `${x.playerId}`).map((list) => ({ ...base(list.at(-1)!), value: list.length, detail: 'latest' })),
+    career: group((x) => `${x.playerId}`).map((list) => ({ ...base(list.at(-1)!), value: list.length, detail: t().latest })),
     inGame: group((x) => `${x.playerId}:${x.game.number}`)
       .filter((list) => list.length > 1)
-      .map((list) => ({ ...base(list[0]!), value: list.length, detail: `rounds ${list.map((x) => x.round).join(', ')}` })),
+      .map((list) => ({ ...base(list[0]!), value: list.length, detail: t().roundList(list.map((x) => x.round).join(', ')) })),
     biggest: all.map((x) => ({ ...base(x), value: x.othersPoints, detail: roundName(x.round) })),
   }
 }
@@ -156,7 +155,7 @@ export function recordSections(allGames: Game[], minGames: number, top: number):
   }
   const totals = (pick: (game: Game) => GamePlayer[]) => games.flatMap((g) => pick(g).map((p) => entry(g, p, p.total)))
   const roundWins = (pick: (game: Game) => GamePlayer[]) =>
-    games.flatMap((g) => pick(g).map((p) => entry(g, p, zeros(p), `total ${p.total}`))).filter((e) => e.value > 0)
+    games.flatMap((g) => pick(g).map((p) => entry(g, p, zeros(p), t().totalPoints(p.total)))).filter((e) => e.value > 0)
   const rounds = games.flatMap((g) =>
     g.players.flatMap((p) => p.scores.map((points, i) => ({ ...entry(g, p, points, roundName(i + 1)), round: i + 1 }))),
   )
@@ -166,58 +165,58 @@ export function recordSections(allGames: Game[], minGames: number, top: number):
   return [
     {
       id: 'totals',
-      title: 'Totals',
+      title: t().record.totals,
       lists: [
-        list('Lowest winning totals', 'low', totals(winners)),
-        list('Highest winning totals', 'high', totals(winners)),
-        list('Lowest second place totals', 'low', totals(runnersUp), 'Great games that still lost.'),
-        list('Highest totals', 'high', totals(stayed)),
+        list(t().record.lowestWins, 'low', totals(winners)),
+        list(t().record.highestWins, 'high', totals(winners)),
+        list(t().record.lowestSecond, 'low', totals(runnersUp), t().record.lowestSecondAbout),
+        list(t().record.highestTotals, 'high', totals(stayed)),
       ],
     },
     {
       id: 'margins',
-      title: 'Wins and near misses',
+      title: t().record.margins,
       lists: [
-        list('Biggest wins', 'high', games.flatMap(margins), 'Points between first and second place.'),
-        list('Closest wins', 'low', games.flatMap(margins), 'Points between first and second place.'),
-        list('Biggest comebacks', 'high', games.flatMap(comebacks), 'The most points a winner was behind the leader.'),
-        list('Biggest lost leads', 'high', games.flatMap(lostLeads), 'The biggest lead of a player who did not win.'),
+        list(t().record.biggestWins, 'high', games.flatMap(margins), t().record.marginAbout),
+        list(t().record.closestWins, 'low', games.flatMap(margins), t().record.marginAbout),
+        list(t().record.comebacks, 'high', games.flatMap(comebacks), t().record.comebacksAbout),
+        list(t().record.lostLeads, 'high', games.flatMap(lostLeads), t().record.lostLeadsAbout),
       ],
     },
     {
       id: 'streaks',
-      title: 'Streaks',
+      title: t().record.streaks,
       lists: [
-        list('Most wins in a row', 'high', gameStreaks(games, true), "Counts only the player's own games."),
-        list('Most games in a row without a win', 'high', gameStreaks(games, false), "Counts only the player's own games."),
-        list('Most rounds won in a row', 'high', games.flatMap(roundRuns), 'In one game.'),
+        list(t().record.winStreak, 'high', gameStreaks(games, true), t().record.streakAbout),
+        list(t().record.loseStreak, 'high', gameStreaks(games, false), t().record.streakAbout),
+        list(t().record.roundStreak, 'high', games.flatMap(roundRuns), t().record.inOneGame),
       ],
     },
     {
       id: 'round-wins',
-      title: 'Rounds won',
+      title: t().record.roundsWon,
       lists: [
-        list('Most rounds won in a game', 'high', roundWins(stayed)),
-        list('Most rounds won without winning the game', 'high', roundWins(losers)),
+        list(t().record.mostRounds, 'high', roundWins(stayed)),
+        list(t().record.mostRoundsLost, 'high', roundWins(losers)),
       ],
     },
     {
       id: 'lappu-loppu',
-      title: 'Lappu & Loppu',
+      title: t().lappuLoppu,
       lists: [
-        list('Most Lappu & Loppu', 'high', lappu.career, LAPPU),
-        list('Most in one game', 'high', lappu.inGame, 'At least two in the same game.'),
-        list('Most expensive for the others', 'high', lappu.biggest, 'Points that the other players got in total.'),
+        list(t().record.mostLappu, 'high', lappu.career, t().record.lappuAbout),
+        list(t().record.lappuInGame, 'high', lappu.inGame, t().record.lappuInGameAbout),
+        list(t().record.lappuCost, 'high', lappu.biggest, t().record.lappuCostAbout),
       ],
     },
     {
       id: 'worst-rounds',
-      title: 'Worst rounds',
+      title: t().record.worstRounds,
       lists: [
-        list('All rounds', 'high', rounds),
+        list(t().record.allRounds, 'high', rounds),
         ...Array.from({ length: ROUNDS }, (_, i) =>
           list(
-            `Round ${i + 1}: ${TARGETS[i]}`,
+            `${t().roundNumber(i + 1)}: ${TARGETS[i]}`,
             'high',
             rounds.filter((e) => e.round === i + 1).map((e) => ({ ...e, detail: undefined })),
           ),

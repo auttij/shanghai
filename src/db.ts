@@ -1,6 +1,7 @@
 import { mkdirSync, readFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
+import { t } from './i18n.ts'
 
 /** The target of each round. 3 is three of a kind, S is a straight flush of at least 4 cards. */
 export const TARGETS = ['33', '3S', 'SS', '333', '33S', '3SS', 'SSS'] as const
@@ -140,10 +141,10 @@ export function getGame(db: DatabaseSync, number: number): Game | undefined {
 export function createGame(db: DatabaseSync, names: string[], playedOn: string | null): number {
   const clean = names.map((name) => name.trim()).filter(Boolean)
   if (new Set(clean.map((name) => name.toLowerCase())).size !== clean.length) {
-    throw new InputError('The same player is listed twice.')
+    throw new InputError(t().errors.twice)
   }
-  if (clean.length < 2) throw new InputError('Choose at least two players.')
-  if (clean.some((name) => name.length > 40)) throw new InputError('A name can have at most 40 characters.')
+  if (clean.length < 2) throw new InputError(t().errors.tooFew)
+  if (clean.some((name) => name.length > 40)) throw new InputError(t().errors.longName)
   checkDate(playedOn)
 
   return transaction(db, () => {
@@ -175,17 +176,17 @@ export function saveRound(
   points: Map<number, number>,
   placed = new Map<number, boolean | null>(),
 ): void {
-  if (game.status === 'abandoned') throw new InputError('This game was abandoned.')
+  if (game.status === 'abandoned') throw new InputError(t().errors.abandoned)
   if (!Number.isInteger(round) || round < 1 || round > ROUNDS || round > game.roundsPlayed + 1) {
-    throw new InputError('Enter the rounds in order.')
+    throw new InputError(t().errors.order)
   }
   const active = activePlayers(game, round)
   const values = active.map((p) => points.get(p.id))
   if (values.some((v) => v === undefined || !Number.isInteger(v) || v < 0 || v > 1000)) {
-    throw new InputError('Enter a whole number from 0 to 1000 for each player.')
+    throw new InputError(t().errors.points)
   }
   if (values.filter((v) => v === 0).length !== 1) {
-    throw new InputError('Exactly one player must have 0 points in a round.')
+    throw new InputError(t().errors.oneZero)
   }
   transaction(db, () => {
     const save = db.prepare(
@@ -202,17 +203,17 @@ export function saveRound(
 
 /** Marks a player as gone after the current round, or brings them back if no round was played since. */
 export function toggleLeft(db: DatabaseSync, game: Game, playerId: number): void {
-  if (game.status !== 'in_progress') throw new InputError('This game is not in progress.')
+  if (game.status !== 'in_progress') throw new InputError(t().errors.notInProgress)
   const player = game.players.find((p) => p.id === playerId)
-  if (!player) throw new InputError('This player is not in the game.')
+  if (!player) throw new InputError(t().errors.notInGame)
   let value: number | null = null
   if (player.leftAfterRound === null) {
     if (activePlayers(game, game.roundsPlayed + 1).length <= 2) {
-      throw new InputError('At least two players must stay. Abandon the game instead.')
+      throw new InputError(t().errors.twoMustStay)
     }
     value = game.roundsPlayed
   } else if (player.leftAfterRound !== game.roundsPlayed) {
-    throw new InputError('This player has missed a round and cannot return.')
+    throw new InputError(t().errors.cannotReturn)
   }
   db.prepare('UPDATE game_players SET left_after_round = ? WHERE game_id = ? AND player_id = ?').run(
     value,
@@ -222,7 +223,7 @@ export function toggleLeft(db: DatabaseSync, game: Game, playerId: number): void
 }
 
 export function abandonGame(db: DatabaseSync, game: Game): void {
-  if (game.status !== 'in_progress') throw new InputError('This game is not in progress.')
+  if (game.status !== 'in_progress') throw new InputError(t().errors.notInProgress)
   db.prepare(`UPDATE games SET status = 'abandoned' WHERE id = ?`).run(game.id)
 }
 
@@ -235,6 +236,6 @@ function checkDate(date: string | null): void {
   if (date === null) return
   const parsed = new Date(`${date}T00:00:00Z`)
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(+parsed) || parsed.toISOString().slice(0, 10) !== date) {
-    throw new InputError('Enter the date as YYYY-MM-DD.')
+    throw new InputError(t().errors.date)
   }
 }

@@ -25,6 +25,10 @@ Anyone can read the site. You need the passcode to add or edit scores.
 
 The database stores only raw scores. `src/stats.ts` calculates everything else.
 
+## Languages
+
+The site is in English and Finnish. All text is in `src/i18n.ts`. A visitor gets the language of their browser, until they choose one in the menu.
+
 ## Test it
 
 Run `npm test` and `npm run typecheck`. The import test needs `data/sheet.csv` and `data/expected.json`. Git ignores `data/`, because it contains real names and scores.

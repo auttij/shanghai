@@ -1,4 +1,5 @@
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto'
+import { t } from './i18n.ts'
 
 const MAX_AGE = 180 * 24 * 60 * 60 // seconds
 const WINDOW = 15 * 60 * 1000 // milliseconds
@@ -20,10 +21,10 @@ export function createAuth(passcode: string | undefined) {
     login(attempt: string): { token: string } | { error: string } {
       const now = Date.now()
       failures = failures.filter((time) => time > now - WINDOW)
-      if (failures.length >= MAX_FAILURES) return { error: 'Too many attempts. Try again in 15 minutes.' }
+      if (failures.length >= MAX_FAILURES) return { error: t().errors.attempts }
       if (!passcode || !same(attempt, passcode)) {
         failures.push(now)
-        return { error: 'Wrong passcode.' }
+        return { error: t().errors.passcode }
       }
       const expires = String(now + MAX_AGE * 1000)
       return { token: `${expires}.${sign(expires)}` }

@@ -3,6 +3,7 @@ import { ratingChart } from './chart.ts'
 import type { Game } from './db.ts'
 import { activePlayers, ROUNDS, TARGETS } from './db.ts'
 import { scoreDots } from './dots.ts'
+import { language, t } from './i18n.ts'
 import type { PlacingStats } from './placing.ts'
 import { estimatePlaced, hasPlaced, lappuLoppu, PLACED_MAX } from './placing.ts'
 import type { PlayerRating } from './ratings.ts'
@@ -16,24 +17,28 @@ const rounds = Array.from({ length: ROUNDS }, (_, i) => i + 1)
 
 const roundHeaders = rounds.map((r) => html`<th scope="col">${r} <small class="target">${TARGETS[r - 1]}</small></th>`)
 
-/** For example "2 × three of a kind + 1 × straight". */
+/** For example "2 × three of a kind + 1 × straight flush". */
 function targetText(round: number): string {
   const sets = [...TARGETS[round - 1]!]
   const count = (symbol: string, name: string) => {
     const amount = sets.filter((s) => s === symbol).length
     return amount ? [`${amount} × ${name}`] : []
   }
-  return [...count('3', 'three of a kind'), ...count('S', 'straight')].join(' + ')
+  return [...count('3', t().threes), ...count('S', t().straight)].join(' + ')
 }
 
-const num = (value: number | null, digits = 0) => (value === null ? '-' : value.toFixed(digits))
-const percent = (value: number | null) => (value === null ? '-' : `${Math.round(value * 100)}%`)
-const signed = (value: number) => (value > 0 ? '+' : '') + value.toFixed(1)
-const statusText = { in_progress: 'In progress', finished: 'Finished', abandoned: 'Abandoned' }
+const num = (value: number | null, digits = 0) => (value === null ? '-' : value.toFixed(digits).replace('.', t().decimal))
+const percent = (value: number | null) => (value === null ? '-' : `${Math.round(value * 100)}${t().percentSign}`)
+const signed = (value: number) => {
+  const rounded = Math.round(value * 10) / 10 || 0 // not -0
+  return (rounded > 0 ? '+' : '') + num(rounded, 1)
+}
 
-export function layout(title: string, canEdit: boolean, body: Html | Html[]) {
+/** `url` is the address of this page without a language, for the language link. */
+export function layout(title: string, canEdit: boolean, body: Html | Html[], url: string) {
+  const other = t().otherLanguage
   return html`<!doctype html>
-    <html lang="en">
+    <html lang="${language()}">
       <head>
         <meta charset="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -47,12 +52,13 @@ export function layout(title: string, canEdit: boolean, body: Html | Html[]) {
         <header>
           <a class="brand" href="/">Shanghai</a>
           <nav>
-            <a href="/">Players</a>
-            <a href="/ratings">Ratings</a>
-            <a href="/games">Games</a>
-            <a href="/rounds">Rounds</a>
-            <a href="/records">Records</a>
-            ${canEdit ? html`<a class="button" href="/games/new">New game</a>` : html`<a href="/login">Log in</a>`}
+            <a href="/">${t().players}</a>
+            <a href="/ratings">${t().ratings}</a>
+            <a href="/games">${t().games}</a>
+            <a href="/rounds">${t().rounds}</a>
+            <a href="/records">${t().records}</a>
+            ${canEdit ? html`<a class="button" href="/games/new">${t().newGame}</a>` : html`<a href="/login">${t().logIn}</a>`}
+            <a class="language" href="${url}${url.includes('?') ? '&' : '?'}lang=${other.code}" lang="${other.code}" hreflang="${other.code}">${other.name}</a>
           </nav>
         </header>
         <main>
@@ -64,38 +70,38 @@ export function layout(title: string, canEdit: boolean, body: Html | Html[]) {
 }
 
 export const SORTS = {
-  games: { label: 'Games', value: (s: PlayerStats) => -s.games },
-  wins: { label: 'Wins', value: (s: PlayerStats) => -s.wins },
-  winRate: { label: 'Win %', value: (s: PlayerStats) => -(s.winRate ?? -1) },
-  average: { label: 'Average', value: (s: PlayerStats) => s.average ?? Infinity },
-  deviation: { label: 'Std. dev.', value: (s: PlayerStats) => s.deviation ?? Infinity },
-  best: { label: 'Best', value: (s: PlayerStats) => s.best ?? Infinity },
-  worst: { label: 'Worst', value: (s: PlayerStats) => -(s.worst ?? -1) },
-  roundWins: { label: 'Round wins', value: (s: PlayerStats) => -s.roundWins },
-  roundWinRate: { label: 'Round win %', value: (s: PlayerStats) => -s.roundWinRate },
-  worstRound: { label: 'Worst round', value: (s: PlayerStats) => -s.worstRound },
+  games: (s: PlayerStats) => -s.games,
+  wins: (s: PlayerStats) => -s.wins,
+  winRate: (s: PlayerStats) => -(s.winRate ?? -1),
+  average: (s: PlayerStats) => s.average ?? Infinity,
+  deviation: (s: PlayerStats) => s.deviation ?? Infinity,
+  best: (s: PlayerStats) => s.best ?? Infinity,
+  worst: (s: PlayerStats) => -(s.worst ?? -1),
+  roundWins: (s: PlayerStats) => -s.roundWins,
+  roundWinRate: (s: PlayerStats) => -s.roundWinRate,
+  worstRound: (s: PlayerStats) => -s.worstRound,
 }
 export type Sort = keyof typeof SORTS
 
 export function playersPage(stats: PlayerStats[], sort: Sort, min: number, totalGames: number) {
   return html`
-    <p>${totalGames} finished games. The lowest total wins.</p>
+    <p>${t().finishedGames(totalGames)}</p>
     <p class="filters">
-      Show players with at least
+      ${t().minGamesBefore}
       ${[1, 3, 5, 10].map(
         (n) => html`<a href="/?sort=${sort}&min=${n}" ${n === min ? html`aria-current="true"` : ''}>${n}</a> `,
       )}
-      games
+      ${t().minGamesAfter}
     </p>
     <div class="scroll">
       <table>
         <thead>
           <tr>
-            <th scope="col">Player</th>
+            <th scope="col">${t().player}</th>
             ${(Object.keys(SORTS) as Sort[]).map(
               (key) =>
                 html`<th scope="col" ${key === sort ? html`aria-sort="other"` : ''}>
-                  <a href="/?sort=${key}&min=${min}">${SORTS[key].label}</a>
+                  <a href="/?sort=${key}&min=${min}">${t().sorts[key]}</a>
                 </th>`,
             )}
           </tr>
@@ -124,7 +130,7 @@ export function playersPage(stats: PlayerStats[], sort: Sort, min: number, total
 }
 
 const ratingText = (p: PlayerRating) => `${Math.round(p.rating)}${p.games < CERTAIN_GAMES ? '?' : ''}`
-const timesChance = (p: PlayerRating) => `${(p.wins / p.expectedWins).toFixed(2)}×`
+const timesChance = (p: PlayerRating) => `${num(p.wins / p.expectedWins, 2)}×`
 
 export function ratingsPage(all: PlayerRating[], shown: PlayerRating[]) {
   const certain = all.filter((p) => p.games >= CERTAIN_GAMES)
@@ -135,33 +141,33 @@ export function ratingsPage(all: PlayerRating[], shown: PlayerRating[]) {
       ${[0, 1, 2].map(
         (i) =>
           html`<label
-            >Player ${i + 1}
+            >${t().player} ${i + 1}
             <select name="p">
-              <option value="">None</option>
+              <option value="">${t().none}</option>
               ${byName.map((p) => html`<option value="${p.id}" ${shown[i] === p ? 'selected' : ''}>${p.name}</option>`)}
             </select></label
           >`,
       )}
-      <button>Compare</button>
+      <button>${t().compare}</button>
     </form>
     ${ratingChart(
       all,
       shown,
       certain.filter((p) => !shown.includes(p)),
     )}
-    <h2>Ranking</h2>
+    <h2>${t().ranking}</h2>
     <div class="scroll">
       <table>
         <thead>
           <tr>
-            <th scope="col">Player</th>
-            <th scope="col">Rating</th>
-            <th scope="col">Last change</th>
-            <th scope="col">Highest</th>
-            <th scope="col">Games</th>
-            <th scope="col">Wins</th>
-            <th scope="col">Expected wins</th>
-            <th scope="col">Fair win rate</th>
+            <th scope="col">${t().player}</th>
+            <th scope="col">${t().rating}</th>
+            <th scope="col">${t().lastChange}</th>
+            <th scope="col">${t().highest}</th>
+            <th scope="col">${t().games}</th>
+            <th scope="col">${t().wins}</th>
+            <th scope="col">${t().expectedWins}</th>
+            <th scope="col">${t().fairWinRate}</th>
           </tr>
         </thead>
         <tbody>
@@ -176,22 +182,19 @@ export function ratingsPage(all: PlayerRating[], shown: PlayerRating[]) {
                 <td>${Math.round(p.highest)}</td>
                 <td>${p.games}</td>
                 <td>${p.wins}</td>
-                <td>${p.expectedWins.toFixed(1)}</td>
+                <td>${num(p.expectedWins, 1)}</td>
                 <td>${timesChance(p)}</td>
               </tr>`,
           )}
         </tbody>
       </table>
     </div>
-    <h2>How it works</h2>
+    <h2>${t().howItWorks}</h2>
     <p>
-      <strong>Rating:</strong> everyone starts at ${START}. Each game counts as a match against every opponent in it. You
-      gain more when you beat a player with a higher rating. Only the order matters, not the points. A question mark means
-      fewer than ${CERTAIN_GAMES} games, so the rating is uncertain and has no rank.
+      <strong>${t().rating}:</strong> ${t().ratingHelp(START, CERTAIN_GAMES)}
     </p>
     <p>
-      <strong>Fair win rate:</strong> your wins divided by the wins you would get if every player had an equal chance. 1.00×
-      is average. 1.50× means 50% more wins than chance.
+      <strong>${t().fairWinRate}:</strong> ${t().fairHelp}
     </p>
   `
 }
@@ -206,20 +209,20 @@ export function playerPage(
   games: Game[],
 ) {
   const tiles: [string, string | number][] = [
-    ['Games', stats.games],
-    ['Wins', stats.wins],
-    ['Win %', percent(stats.winRate)],
-    ['Average', num(stats.average)],
+    [t().games, stats.games],
+    [t().wins, stats.wins],
+    [t().winRate, percent(stats.winRate)],
+    [t().average, num(stats.average)],
     ...(rating
       ? ([
-          ['Rating', ratingText(rating)],
-          ['Fair win rate', timesChance(rating)],
+          [t().rating, ratingText(rating)],
+          [t().fairWinRate, timesChance(rating)],
         ] as [string, string][])
       : []),
-    ['Best game', num(stats.best)],
-    ['Worst game', num(stats.worst)],
-    ['Cards placed', percent(placing.rate)],
-    ['Lappu & Loppu', placing.lappuLoppu],
+    [t().bestGame, num(stats.best)],
+    [t().worstGame, num(stats.worst)],
+    [t().cardsPlaced, percent(placing.rate)],
+    [t().lappuLoppu, placing.lappuLoppu],
   ]
   return html`
     <dl class="tiles">
@@ -231,14 +234,14 @@ export function playerPage(
           </div>`,
       )}
     </dl>
-    ${rating ? html`<h2>Rating</h2>
+    ${rating ? html`<h2>${t().rating}</h2>
           ${ratingChart(allRatings, [rating])}` : ''}
-    <h2>Average by round</h2>
+    <h2>${t().averageByRound}</h2>
     <div class="scroll">
       <table>
         <thead>
           <tr>
-            <th scope="col">Round</th>
+            <th scope="col">${t().round}</th>
             ${roundHeaders}
           </tr>
         </thead>
@@ -248,26 +251,26 @@ export function playerPage(
             ${stats.roundAverages.map((v) => html`<td>${num(v, 1)}</td>`)}
           </tr>
           <tr>
-            <th scope="row">Everyone</th>
+            <th scope="row">${t().everyone}</th>
             ${summary.map((r) => html`<td>${num(r.average, 1)}</td>`)}
           </tr>
           <tr>
-            <th scope="row">Cards placed</th>
+            <th scope="row">${t().cardsPlaced}</th>
             ${placing.rates.map((v) => html`<td>${percent(v)}</td>`)}
           </tr>
         </tbody>
       </table>
     </div>
-    <h2>Against each opponent</h2>
+    <h2>${t().againstOpponents}</h2>
     <div class="scroll">
       <table>
         <thead>
           <tr>
-            <th scope="col">Opponent</th>
-            <th scope="col">Games</th>
-            <th scope="col">Ahead</th>
-            <th scope="col">Tied</th>
-            <th scope="col">Behind</th>
+            <th scope="col">${t().opponent}</th>
+            <th scope="col">${t().games}</th>
+            <th scope="col">${t().ahead}</th>
+            <th scope="col">${t().tied}</th>
+            <th scope="col">${t().behind}</th>
           </tr>
         </thead>
         <tbody>
@@ -284,7 +287,7 @@ export function playerPage(
         </tbody>
       </table>
     </div>
-    <h2>Games</h2>
+    <h2>${t().games}</h2>
     ${gamesTable(games)}
   `
 }
@@ -294,9 +297,9 @@ export function gamesTable(games: Game[]) {
     <table class="games">
       <thead>
         <tr>
-          <th scope="col">Game</th>
-          <th scope="col">Date</th>
-          <th scope="col">Results</th>
+          <th scope="col">${t().game}</th>
+          <th scope="col">${t().date}</th>
+          <th scope="col">${t().results}</th>
         </tr>
       </thead>
       <tbody>
@@ -309,11 +312,11 @@ export function gamesTable(games: Game[]) {
             <th scope="row"><a href="/games/${game.number}">#${game.number}</a></th>
             <td>${game.playedOn ?? '-'}</td>
             <td>
-              ${game.status === 'finished' ? '' : html`<em>${statusText[game.status]}</em> `}
+              ${game.status === 'finished' ? '' : html`<em>${t().status[game.status]}</em> `}
               ${order.map(
                 (p) =>
                   html`<span class="result ${won.has(p.id) ? 'winner' : ''}"
-                    >${p.name} ${p.total}${p.leftAfterRound !== null ? ' (left)' : ''}</span
+                    >${p.name} ${p.total}${p.leftAfterRound !== null ? ` (${t().left})` : ''}</span
                   > `,
               )}
             </td>
@@ -331,14 +334,14 @@ export function gamePage(game: Game, canEdit: boolean, editRound: number | null,
   const editable = canEdit && game.status !== 'abandoned'
   return html`
     <p>
-      ${statusText[game.status]}${game.playedOn ? `, ${game.playedOn}` : ''}.
+      ${t().status[game.status]}${game.playedOn ? `, ${game.playedOn}` : ''}.
       ${won.size
         ? html`<strong
-            >${won.size > 1 ? 'Winners' : 'Winner'}:
+            >${won.size > 1 ? t().winners : t().winner}:
             ${game.players
               .filter((p) => won.has(p.id))
               .map((p) => p.name)
-              .join(' and ')}</strong
+              .join(` ${t().and} `)}</strong
           >`
         : ''}
     </p>
@@ -347,7 +350,7 @@ export function gamePage(game: Game, canEdit: boolean, editRound: number | null,
       <table>
         <thead>
           <tr>
-            <th scope="col">Round</th>
+            <th scope="col">${t().round}</th>
             ${game.players.map((p) => html`<th scope="col"><a href="/players/${p.id}">${p.name}</a></th>`)}
           </tr>
         </thead>
@@ -356,7 +359,7 @@ export function gamePage(game: Game, canEdit: boolean, editRound: number | null,
             (r) =>
               html`<tr class="${special.some((x) => x.round === r) ? 'lappu' : ''}">
                 <th scope="row">
-                  ${editable ? html`<a href="/games/${game.number}?edit=${r}" aria-label="Edit round ${r}">${r}</a>` : r}
+                  ${editable ? html`<a href="/games/${game.number}?edit=${r}" aria-label="${t().editRound(r)}">${r}</a>` : r}
                   <small class="target">${TARGETS[r - 1]}</small>
                 </th>
                 ${game.players.map((p) => {
@@ -364,7 +367,7 @@ export function gamePage(game: Game, canEdit: boolean, editRound: number | null,
                   // Say it only when it is not what the points suggest.
                   const surprise = points !== undefined && hasPlaced(p, r) !== estimatePlaced(points)
                   return html`<td class="${points === 0 ? 'zero' : ''}">
-                    ${surprise ? html`<small>${hasPlaced(p, r) ? 'placed' : 'not placed'}</small> ` : ''}${points ?? '-'}
+                    ${surprise ? html`<small>${hasPlaced(p, r) ? t().placed : t().notPlaced}</small> ` : ''}${points ?? '-'}
                   </td>`
                 })}
               </tr>`,
@@ -372,19 +375,19 @@ export function gamePage(game: Game, canEdit: boolean, editRound: number | null,
         </tbody>
         <tfoot>
           <tr>
-            <th scope="row">Total</th>
+            <th scope="row">${t().total}</th>
             ${game.players.map((p) => html`<td class="${won.has(p.id) ? 'winner' : ''}">${p.total}</td>`)}
           </tr>
         </tfoot>
       </table>
     </div>
-    ${special.map((x) => html`<p><strong>Lappu & Loppu:</strong> ${x.name}, round ${x.round} (${TARGETS[x.round - 1]})</p>`)}
+    ${special.map((x) => html`<p><strong>${t().lappuLoppu}:</strong> ${x.name}, ${t().inRound(x.round, TARGETS[x.round - 1]!)}</p>`)}
     ${game.players
       .filter((p) => p.leftAfterRound !== null)
-      .map((p) => html`<p>${p.name} left after round ${p.leftAfterRound}.</p>`)}
+      .map((p) => html`<p>${t().leftAfter(p.name, p.leftAfterRound!)}</p>`)}
     ${editable && formRound
       ? html`<form method="post" action="/games/${game.number}/rounds/${formRound}" class="card" data-placed-limit="${PLACED_MAX}">
-          <h2>${editRound ? `Correct round ${formRound}` : `Round ${formRound}`}</h2>
+          <h2>${editRound ? t().correctRound(formRound) : t().roundNumber(formRound)}</h2>
           <p class="goal">${targetText(formRound)}</p>
           <input type="hidden" name="marked" value="" />
           ${activePlayers(game, formRound).map((p) => {
@@ -409,25 +412,25 @@ export function gamePage(game: Game, canEdit: boolean, editRound: number | null,
                   type="checkbox"
                   name="placed"
                   value="${p.id}"
-                  aria-label="${p.name} placed their cards"
+                  aria-label="${t().placedAria(p.name)}"
                   data-chosen="${String(chosen)}"
                   ${mark ? 'checked' : ''}
                 />
-                Placed</label
+                ${t().placedBox}</label
               >
             </div>`
           })}
-          <p class="placed"><small>“Placed” is suggested from the points. Change it if it is wrong.</small></p>
-          <button>Save round</button>
-          ${editRound ? html`<a href="/games/${game.number}">Cancel</a>` : ''}
+          <p class="placed"><small>${t().placedHelp}</small></p>
+          <button>${t().saveRound}</button>
+          ${editRound ? html`<a href="/games/${game.number}">${t().cancel}</a>` : ''}
         </form>`
       : ''}
     ${canEdit
       ? html`<details>
-          <summary>Game settings</summary>
+          <summary>${t().gameSettings}</summary>
           <form method="post" action="/games/${game.number}/date">
-            <label>Date <input type="date" name="date" value="${game.playedOn ?? ''}" /></label>
-            <button>Save date</button>
+            <label>${t().date} <input type="date" name="date" value="${game.playedOn ?? ''}" /></label>
+            <button>${t().saveDate}</button>
           </form>
           ${game.status === 'in_progress'
             ? html`
@@ -437,13 +440,13 @@ export function gamePage(game: Game, canEdit: boolean, editRound: number | null,
                     (p) =>
                       html`<form method="post" action="/games/${game.number}/left">
                         <button name="player" value="${p.id}">
-                          ${p.leftAfterRound === null ? `${p.name} left early` : `${p.name} is back`}
+                          ${p.leftAfterRound === null ? t().leftEarly(p.name) : t().isBack(p.name)}
                         </button>
                       </form>`,
                   )}
                 <form method="post" action="/games/${game.number}/abandon">
-                  <label><input type="checkbox" required /> Stop this game. It will not count in statistics.</label>
-                  <button>Abandon game</button>
+                  <label><input type="checkbox" required /> ${t().confirmAbandon}</label>
+                  <button>${t().abandon}</button>
                 </form>
               `
             : ''}
@@ -463,7 +466,7 @@ export function newGamePage(
     ${error ? html`<p class="error" role="alert">${error}</p>` : ''}
     <form method="post" action="/games">
       <fieldset>
-        <legend>Players</legend>
+        <legend>${t().players}</legend>
         <div class="choices">
           ${players.map(
             (p) =>
@@ -474,9 +477,9 @@ export function newGamePage(
           )}
         </div>
       </fieldset>
-      <label>New players, separated by commas <input name="added" value="${added}" autocomplete="off" /></label>
-      <label>Date <input type="date" name="date" value="${date}" required /></label>
-      <button>Start game</button>
+      <label>${t().newPlayers} <input name="added" value="${added}" autocomplete="off" /></label>
+      <label>${t().date} <input type="date" name="date" value="${date}" required /></label>
+      <button>${t().startGame}</button>
     </form>
   `
 }
@@ -491,7 +494,7 @@ export function roundsPage(
   const special = games.flatMap((g) => (g.status === 'finished' ? lappuLoppu(g) : []))
   const head = html`<thead>
     <tr>
-      <th scope="col">Round</th>
+      <th scope="col">${t().round}</th>
       ${roundHeaders}
     </tr>
   </thead>`
@@ -500,38 +503,36 @@ export function roundsPage(
       <table>
         ${head}
         <tbody>
-          <tr><th scope="row">Average</th>${summary.map((r) => html`<td>${num(r.average, 1)}</td>`)}</tr>
-          <tr><th scope="row">Highest</th>${summary.map((r) => html`<td>${r.highest}</td>`)}</tr>
+          <tr><th scope="row">${t().average}</th>${summary.map((r) => html`<td>${num(r.average, 1)}</td>`)}</tr>
+          <tr><th scope="row">${t().highest}</th>${summary.map((r) => html`<td>${r.highest}</td>`)}</tr>
           <tr>
-            <th scope="row">Lappu & Loppu</th>
+            <th scope="row">${t().lappuLoppu}</th>
             ${rounds.map((r) => html`<td>${special.filter((x) => x.round === r).length}</td>`)}
           </tr>
         </tbody>
       </table>
     </div>
-    <h2 id="scores">All scores in round ${round}: ${TARGETS[round - 1]}</h2>
+    <h2 id="scores">${t().allScores(round, TARGETS[round - 1]!)}</h2>
     <p class="filters">
-      Round
+      ${t().round}
       ${rounds.map(
         (r) =>
           html`<a href="/rounds?round=${r}#scores" ${r === round ? html`aria-current="true"` : ''}>${r}</a> `,
       )}
     </p>
     ${scoreDots(games, round)}
-    <h2>Cards placed</h2>
+    <h2>${t().cardsPlaced}</h2>
     <p>
-      How often each player placed their cards. If nobody recorded it, it is estimated from the score: ${PLACED_MAX}
-      points or less counts as placed. In rounds 1 to 3, the estimate is less certain, because the gap in the scores is less clear. Lappu & Loppu means that the player
-      ended the round before anyone else placed their cards.
+      ${t().placingHelp(PLACED_MAX)}
     </p>
     <div class="scroll">
       <table>
         <thead>
           <tr>
-            <th scope="col">Round</th>
+            <th scope="col">${t().round}</th>
             ${roundHeaders}
-            <th scope="col">All</th>
-            <th scope="col">Lappu & Loppu</th>
+            <th scope="col">${t().all}</th>
+            <th scope="col">${t().lappuLoppu}</th>
           </tr>
         </thead>
         <tbody>
@@ -547,8 +548,8 @@ export function roundsPage(
         </tbody>
       </table>
     </div>
-    <h2>Player averages</h2>
-    <p>The small number is the difference from everyone's average. Players with at least 5 games.</p>
+    <h2>${t().playerAverages}</h2>
+    <p>${t().averagesHelp}</p>
     <div class="scroll">
       <table>
         ${head}
@@ -578,11 +579,11 @@ export function recordsPage(sections: RecordSection[], min: number, top: number)
     values.map((n) => html`<a href="${link(n)}" ${n === current ? html`aria-current="true"` : ''}>${n}</a> `)
   return html`
     <p class="filters">
-      Players with at least ${choices(RECORD_MINS, min, (n) => `/records?min=${n}&top=${top}`)} games. Show top
+      ${t().recordsMinBefore} ${choices(RECORD_MINS, min, (n) => `/records?min=${n}&top=${top}`)} ${t().recordsMinAfter}
       ${choices(RECORD_TOPS, top, (n) => `/records?min=${min}&top=${n}`)}
     </p>
-    <p class="filters">Go to: ${sections.map((s) => html`<a href="#${s.id}">${s.title}</a> `)}</p>
-    <p><small>Equal results share a rank. The earlier game is listed first.<br />Round targets: 3 is three of a kind, S is a straight.</small></p>
+    <p class="filters">${t().goTo} ${sections.map((s) => html`<a href="#${s.id}">${s.title}</a> `)}</p>
+    <p><small>${t().recordsHelp}<br />${t().targetsHelp}</small></p>
     ${sections.map(
       (section) =>
         html`<section id="${section.id}">
@@ -603,13 +604,13 @@ export function recordsPage(sections: RecordSection[], min: number, top: number)
                               <span
                                 ><a href="/players/${e.playerId}">${e.name}</a>
                                 <small>${e.detail ? `${e.detail}, ` : ''}<a href="/games/${e.game}">#${e.game}</a>${
-                                  e.toGame ? html` to <a href="/games/${e.toGame}">#${e.toGame}</a>` : ''
+                                  e.toGame ? html` ${t().to} <a href="/games/${e.toGame}">#${e.toGame}</a>` : ''
                                 }</small></span
                               >
                             </li>`,
                         )}
                       </ol>`
-                    : html`<p>No results.</p>`}
+                    : html`<p>${t().noResults}</p>`}
                 </article>`,
             )}
           </div>
@@ -619,12 +620,12 @@ export function recordsPage(sections: RecordSection[], min: number, top: number)
 }
 
 export function loginPage(enabled: boolean, error?: string) {
-  if (!enabled) return html`<p>Editing is off. Set <code>SHANGHAI_PASSCODE</code> on the server to turn it on.</p>`
+  if (!enabled) return html`<p>${t().editingOff} <code>SHANGHAI_PASSCODE</code></p>`
   return html`
     ${error ? html`<p class="error" role="alert">${error}</p>` : ''}
     <form method="post" action="/login">
-      <label>Passcode <input type="password" name="passcode" autocomplete="current-password" required autofocus /></label>
-      <button>Log in</button>
+      <label>${t().passcode} <input type="password" name="passcode" autocomplete="current-password" required autofocus /></label>
+      <button>${t().logIn}</button>
     </form>
   `
 }
