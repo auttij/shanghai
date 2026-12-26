@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { Game } from '../src/db.ts'
 import { recordCharts } from '../src/record-charts.ts'
-import { recordSections } from '../src/records.ts'
+import { accolades, personalBests, recordSections } from '../src/records.ts'
 
 const IDS: Record<string, number> = { Ann: 1, Bob: 2, Cy: 3 }
 
@@ -123,4 +123,24 @@ test('how long a record has stood', () => {
   assert.deepEqual(stood(many, 'Biggest comebacks'), [27])
   assert.equal(find(many, 'Biggest comebacks').old, true)
   assert.deepEqual(stood(many, 'Most Lappu & Loppu'), [], 'a count over all games')
+})
+
+test('the places that one game has on the lists', () => {
+  const found = accolades(games, 3, 10).map(({ name, entry }) => [entry.rank, entry.name, entry.value, name])
+  assert.deepEqual(found[0]![0], 1)
+  const has = (...row: unknown[]) => assert.ok(found.some((f) => JSON.stringify(f) === JSON.stringify(row)), String(row))
+  has(1, 'Bob', 70, 'Biggest wins')
+  has(1, 'Bob', 2, 'Most wins in a row')
+  assert.ok(!found.some(([, , , name]) => name === 'Most Lappu & Loppu'), 'a count over all games is not from one game')
+  assert.ok(!accolades(games, 1, 10).some(({ name }) => name === 'Most games played in a row'), 'a run belongs to its last game')
+  assert.ok(accolades(games, 1, 1).every(({ entry }) => entry.rank === 1))
+  assert.deepEqual(accolades(games, 99, 10), [])
+})
+
+test('a personal best needs enough games', () => {
+  assert.deepEqual(personalBests(games, 3), [])
+  const more = [...games, game(4, { Ann: [5], Bob: [0] }), ...[5, 6].map((n) => game(n, { Ann: [10, 0, 0, 0, 0, 0, 0], Bob: [0, 9, 9, 9, 9, 9, 9] }))]
+  assert.deepEqual(personalBests(more, 3).map((p) => p.name), ['Bob'])
+  assert.deepEqual(personalBests(more, 5).map((p) => p.name), ['Ann'])
+  assert.deepEqual(personalBests(more, 6).map((p) => p.name), ['Ann'], 'an equal best counts')
 })

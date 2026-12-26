@@ -24,6 +24,10 @@ const OLD_MIN_GAMES = 20
 
 export type RecordList = {
   title: string
+  /** The full name, if the title is not clear outside of its section. */
+  name?: string
+  /** Counts over all games. */
+  career: boolean
   about?: string
   entries: (Entry & { rank: number })[]
   /** Names of all players who share the first rank. */
@@ -34,8 +38,6 @@ export type RecordList = {
 export type RecordSection = {
   id: string
   title: string
-  /** The name of the main record, if the title of the first list is not clear without the section. */
-  headline?: string
   lists: RecordList[]
 }
 
@@ -216,6 +218,7 @@ export function recordSections(allGames: Game[], minGames: number, top: number):
     return {
       title,
       about,
+      career,
       leaders: [...new Set(best.map((e) => e.name))],
       old: stood !== undefined && stood >= Math.max(OLD_MIN_GAMES, games.length * OLD_SHARE),
       entries: sorted.slice(0, top).map((e) => ({
@@ -278,24 +281,54 @@ export function recordSections(allGames: Game[], minGames: number, top: number):
       title: t().lappuLoppu,
       lists: [
         list(t().record.mostLappu, 'high', lappu.career, t().record.lappuAbout, true),
-        list(t().record.lappuInGame, 'high', lappu.inGame, t().record.lappuInGameAbout),
-        list(t().record.lappuCost, 'high', lappu.biggest, t().record.lappuCostAbout),
+        { ...list(t().record.lappuInGame, 'high', lappu.inGame, t().record.lappuInGameAbout), name: t().record.lappuInGameName },
+        { ...list(t().record.lappuCost, 'high', lappu.biggest, t().record.lappuCostAbout), name: t().record.lappuCostName },
       ],
     },
     {
       id: 'worst-rounds',
       title: t().record.worstRounds,
-      headline: t().record.worstRound,
       lists: [
-        list(t().record.allRounds, 'high', rounds),
-        ...Array.from({ length: ROUNDS }, (_, i) =>
-          list(
+        { ...list(t().record.allRounds, 'high', rounds), name: t().record.worstRound },
+        ...Array.from({ length: ROUNDS }, (_, i) => ({
+          ...list(
             `${t().roundNumber(i + 1)}: ${TARGETS[i]}`,
             'high',
             rounds.filter((e) => e.round === i + 1).map((e) => ({ ...e, detail: undefined })),
           ),
-        ),
+          name: t().record.worstInRound(i + 1, TARGETS[i]!),
+        })),
       ],
     },
   ]
+}
+
+export type Accolade = { section: string; name: string; entry: Entry & { rank: number } }
+
+/** The places on the lists of records that come from one game, the best first. A run of games belongs to its last game. */
+export function accolades(allGames: Game[], game: number, top: number): Accolade[] {
+  return recordSections(allGames, 1, Infinity)
+    .flatMap((section) =>
+      section.lists
+        .filter((list) => !list.career)
+        .flatMap((list) =>
+          list.entries
+            .filter((e) => e.rank <= top && (e.toGame ?? e.game) === game)
+            .map((entry) => ({ section: section.id, name: list.name ?? list.title, entry })),
+        ),
+    )
+    .sort((a, b) => a.entry.rank - b.entry.rank)
+}
+
+const BEST_MIN_GAMES = 5
+
+/** Players whose lowest total of all games is from this game. Only players with enough games to compare. */
+export function personalBests(allGames: Game[], game: number): GamePlayer[] {
+  const games = finished(allGames)
+  const eligible = eligiblePlayers(games, BEST_MIN_GAMES)
+  const own = games.find((g) => g.number === game)
+  return (own ? stayed(own) : []).filter(
+    (p) =>
+      eligible.has(p.id) && games.flatMap(stayed).every((other) => other.id !== p.id || other.total >= p.total),
+  )
 }

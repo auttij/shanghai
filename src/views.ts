@@ -1,7 +1,7 @@
 import { html } from 'hono/html'
 import type { Role } from './auth.ts'
 import { ratingChart } from './chart.ts'
-import type { Game } from './db.ts'
+import type { Game, GamePlayer } from './db.ts'
 import { activePlayers, dealing, MAX_PLAYERS, MIN_PLAYERS, ROUNDS, TARGETS } from './db.ts'
 import { scoreDots } from './dots.ts'
 import { flags } from './flags.ts'
@@ -12,7 +12,7 @@ import { estimatePlaced, hasPlaced, lappuLoppu, PLACED_MAX } from './placing.ts'
 import type { PlayerRating } from './ratings.ts'
 import { CERTAIN_GAMES, START } from './ratings.ts'
 import { gameRace, seatSlots } from './record-charts.ts'
-import type { RecordList, RecordSection } from './records.ts'
+import type { Accolade, RecordList, RecordSection } from './records.ts'
 import { runningTotal } from './records.ts'
 import type { headToHead, PlayerStats, roundSummary } from './stats.ts'
 import { places, winners } from './stats.ts'
@@ -352,12 +352,50 @@ export function gamesTable(games: Game[]) {
   </div>`
 }
 
+/** The lowest rank on a list of records that the page of a game shows. */
+export const ACCOLADE_TOP = 10
+
 /** What the page of a game shows from other games. */
 export type GameInfo = {
   previous?: number
   next?: number
   /** Rating changes in this game, by player. Empty if the game is not finished. */
   ratingChanges: Map<number, number>
+  accolades: Accolade[]
+  personalBests: GamePlayer[]
+}
+
+/** The results of this game that are on the lists of records. */
+function accoladeCard({ accolades, personalBests }: GameInfo) {
+  return html`<article>
+    <h3>${t().accolades.title}</h3>
+    <p><small>${t().accolades.about(ACCOLADE_TOP)}</small></p>
+    ${accolades.length || personalBests.length
+      ? html`<ol>
+          ${accolades.map(
+            ({ section, name, entry }) =>
+              html`<li class="${entry.rank <= 3 ? `medal-${entry.rank}` : ''}">
+                <span class="rank">${entry.rank}.</span>
+                <strong>${entry.value}</strong>
+                <span
+                  ><a href="/players/${entry.playerId}">${entry.name}</a>
+                  <small
+                    ><a href="/records#${section}">${name}</a>${entry.detail ? `, ${entry.detail}` : ''}</small
+                  ></span
+                >
+              </li>`,
+          )}
+          ${personalBests.map(
+            (p) =>
+              html`<li>
+                <span class="rank">★</span>
+                <strong>${p.total}</strong>
+                <span><a href="/players/${p.id}">${p.name}</a> <small>${t().accolades.personalBest}</small></span>
+              </li>`,
+          )}
+        </ol>`
+      : html`<p class="none">${t().accolades.none}</p>`}
+  </article>`
 }
 
 export function gamePage(
@@ -517,7 +555,9 @@ export function gamePage(
           ${editRound ? html`<a href="/games/${game.number}">${t().cancel}</a>` : ''}
         </form>`
       : ''}
-    ${game.roundsPlayed ? html`<div class="records plain">${gameRace(game)}</div>` : ''}
+    ${game.roundsPlayed ? html`<div class="records plain">
+          ${gameRace(game)} ${game.status === 'finished' ? accoladeCard(info) : ''}
+        </div>` : ''}
     ${canEdit
       ? html`<details>
           <summary>${t().gameSettings}</summary>
@@ -691,7 +731,7 @@ function highlight(section: RecordSection) {
   if (!list || !best) return ''
   const more = list.leaders.length - 2
   return html`<a href="#${section.id}">
-    <span>${section.headline ?? list.title}</span>
+    <span>${list.name ?? list.title}</span>
     <strong>${best.value}</strong>
     <small>${list.leaders.slice(0, 2).join(', ')}${more > 0 ? ` +${more}` : ''}</small>
   </a>`

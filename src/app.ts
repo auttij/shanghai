@@ -14,7 +14,7 @@ import { browserLanguage, inLanguage, isLanguage, t } from './i18n.ts'
 import { markToSave, placingStats } from './placing.ts'
 import { ratings } from './ratings.ts'
 import { recordCharts } from './record-charts.ts'
-import { recordSections } from './records.ts'
+import { accolades, personalBests, recordSections } from './records.ts'
 import { rulesPage } from './rules.ts'
 import * as stats from './stats.ts'
 import * as views from './views.ts'
@@ -49,7 +49,13 @@ export function createApp(db: DatabaseSync, passcodes: Passcodes = {}) {
     const games = store.loadGames(db)
     const at = games.findIndex((g) => g.number === game.number)
     const changes = ratings(games).flatMap((p) => p.history.filter((h) => h.game === game.number).map((h) => [p.id, h.change] as const))
-    return { previous: games[at - 1]?.number, next: games[at + 1]?.number, ratingChanges: new Map(changes) }
+    return {
+      previous: games[at - 1]?.number,
+      next: games[at + 1]?.number,
+      ratingChanges: new Map(changes),
+      accolades: accolades(games, game.number, views.ACCOLADE_TOP),
+      personalBests: personalBests(games, game.number),
+    }
   }
   const notFound = (c: Context) => page(c, t().notFound, html`<p>${t().notFoundText}</p>`, 404)
 
