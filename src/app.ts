@@ -52,16 +52,20 @@ export function createApp(db: DatabaseSync, passcodes: Passcodes = {}) {
     const current = views.PLAYER_COUNTS.includes(requested) ? requested : null
     return { games: stats.withPlayers(all, current), count: { current, all } }
   }
-  const gameInfo = (game: store.Game): views.GameInfo => {
+  /** `same` compares the game only with games that have the same number of players. */
+  const gameInfo = (game: store.Game, same = false): views.GameInfo => {
     const games = store.loadGames(db)
     const at = games.findIndex((g) => g.number === game.number)
     const changes = ratings(games).flatMap((p) => p.history.filter((h) => h.game === game.number).map((h) => [p.id, h.change] as const))
+    const compared = same ? game.players.length : null
+    const others = stats.withPlayers(games, compared)
     return {
+      compared,
       previous: games[at - 1]?.number,
       next: games[at + 1]?.number,
       ratingChanges: new Map(changes),
-      accolades: accolades(games, game.number, views.ACCOLADE_TOP),
-      personalBests: personalBests(games, game.number),
+      accolades: accolades(others, game.number, same ? views.ACCOLADE_TOP_SAME : views.ACCOLADE_TOP),
+      personalBests: personalBests(others, game.number),
     }
   }
   const notFound = (c: Context) => page(c, t().notFound, html`<p>${t().notFoundText}</p>`, 404)
@@ -197,9 +201,10 @@ export function createApp(db: DatabaseSync, passcodes: Passcodes = {}) {
   app.get('/games/:number', (c) => {
     const game = findGame(c)
     if (!game) return notFound(c)
+    const same = views.PLAYER_COUNTS.includes(game.players.length) && c.req.query('players') === String(game.players.length)
     const edit = Number(c.req.query('edit'))
     const editRound = Number.isInteger(edit) && edit >= 1 && edit <= game.roundsPlayed ? edit : null
-    return page(c, t().gameNumber(game.number), views.gamePage(game, gameInfo(game), role(c), editRound))
+    return page(c, t().gameNumber(game.number), views.gamePage(game, gameInfo(game, same), role(c), editRound))
   })
 
   /** The "Placed" boxes, or undefined if the browser did not show them. */

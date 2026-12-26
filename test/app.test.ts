@@ -339,3 +339,16 @@ test('ratings from games with one number of players', async () => {
   assert.match(text, /<input type="hidden" name="players" value="4"/)
   assert.match(text, /href="\/ratings\?p=1&amp;players=3"/)
 })
+
+test('a game can be compared with games that have the same number of players', async () => {
+  const { get } = await counted()
+  const places = async (path: string) => (await get(path)).text.split('id="places"')[1]!.split('</article>')[0]!
+  const highest = (text: string) => text.match(/(\d+)\.<\/span>\s*<strong>\d+<\/strong>[^#]*#totals">Highest totals/)?.[1]
+  // Cy has 42 points in game 1. That is the 6th highest total, but the highest with three players.
+  assert.equal(highest(await places('/games/1')), '6')
+  const same = await places('/games/1?players=3')
+  assert.equal(highest(same), '1')
+  assert.match(same, /href="\/records\?players=3#totals"/)
+  assert.match(same, /top 3 of games with 3 players/)
+  assert.equal(highest(await places('/games/1?players=4')), '6', 'only the own number of the game counts')
+})

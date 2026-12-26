@@ -394,6 +394,8 @@ export function gamesTable(games: Game[]) {
 
 /** The lowest rank on a list of records that the page of a game shows. */
 export const ACCOLADE_TOP = 10
+/** The same for games with one number of players. There are fewer of them, so more results are near the top. */
+export const ACCOLADE_TOP_SAME = 3
 
 /** What the page of a game shows from other games. */
 export type GameInfo = {
@@ -403,38 +405,53 @@ export type GameInfo = {
   ratingChanges: Map<number, number>
   accolades: Accolade[]
   personalBests: GamePlayer[]
+  /** The accolades come only from games with this many players, or from all games if null. */
+  compared: number | null
 }
 
 /** The results of this game that are on the lists of records. */
-function accoladeCard({ accolades, personalBests }: GameInfo) {
-  return html`<article>
+function accoladeCard(game: Game, { accolades, personalBests, compared }: GameInfo) {
+  const count = game.players.length
+  const link = (same: boolean, label: string) =>
+    html`<a
+      href="/games/${game.number}${same ? `?players=${count}` : ''}#places"
+      ${same === (compared !== null) ? html`aria-current="true"` : ''}
+      >${label}</a
+    >`
+  const records = compared === null ? '/records' : `/records?players=${compared}`
+  return html`<article id="places">
     <h3>${t().accolades.title}</h3>
-    <p><small>${t().accolades.about(ACCOLADE_TOP)}</small></p>
-    ${accolades.length || personalBests.length
-      ? html`<ol>
-          ${accolades.map(
-            ({ section, name, entry }) =>
-              html`<li class="${entry.rank <= 3 ? `medal-${entry.rank}` : ''}">
-                <span class="rank">${entry.rank}.</span>
-                <strong>${entry.value}</strong>
-                <span
-                  ><a href="/players/${entry.playerId}">${entry.name}</a>
-                  <small
-                    ><a href="/records#${section}">${name}</a>${entry.detail ? `, ${entry.detail}` : ''}</small
-                  ></span
-                >
-              </li>`,
-          )}
-          ${personalBests.map(
-            (p) =>
-              html`<li>
-                <span class="rank">★</span>
-                <strong>${p.total}</strong>
-                <span><a href="/players/${p.id}">${p.name}</a> <small>${t().accolades.personalBest}</small></span>
-              </li>`,
-          )}
-        </ol>`
-      : html`<p class="none">${t().accolades.none}</p>`}
+    <p><small>${compared === null ? t().accolades.about(ACCOLADE_TOP) : t().accolades.aboutCount(ACCOLADE_TOP_SAME, compared)}</small></p>
+    <div class="places">
+      ${PLAYER_COUNTS.includes(count)
+        ? html`<div class="segments">${link(false, t().accolades.allGames)} ${link(true, t().accolades.sameCount(count))}</div>`
+        : ''}
+      ${accolades.length || personalBests.length
+        ? html`<ol>
+            ${accolades.map(
+              ({ section, name, entry }) =>
+                html`<li class="${entry.rank <= 3 ? `medal-${entry.rank}` : ''}">
+                  <span class="rank">${entry.rank}.</span>
+                  <strong>${entry.value}</strong>
+                  <span
+                    ><a href="/players/${entry.playerId}">${entry.name}</a>
+                    <small
+                      ><a href="${records}#${section}">${name}</a>${entry.detail ? `, ${entry.detail}` : ''}</small
+                    ></span
+                  >
+                </li>`,
+            )}
+            ${personalBests.map(
+              (p) =>
+                html`<li>
+                  <span class="rank">★</span>
+                  <strong>${p.total}</strong>
+                  <span><a href="/players/${p.id}">${p.name}</a> <small>${t().accolades.personalBest}</small></span>
+                </li>`,
+            )}
+          </ol>`
+        : html`<p class="none">${t().accolades.none}</p>`}
+    </div>
   </article>`
 }
 
@@ -596,7 +613,7 @@ export function gamePage(
         </form>`
       : ''}
     ${game.roundsPlayed ? html`<div class="records plain">
-          ${gameRace(game)} ${game.status === 'finished' ? accoladeCard(info) : ''}
+          ${gameRace(game)} ${game.status === 'finished' ? accoladeCard(game, info) : ''}
         </div>` : ''}
     ${canEdit
       ? html`<details>

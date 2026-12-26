@@ -115,6 +115,10 @@ const en = {
   accolades: {
     title: 'Places on the record lists',
     about: (top: number) => `Results from this game that are in the top ${top} of all games now.`,
+    aboutCount: (top: number, players: number) =>
+      `Results from this game that are in the top ${top} of games with ${players} players now.`,
+    allGames: 'All games',
+    sameCount: (players: number) => `${players} players`,
     personalBest: 'Personal best: lowest total',
     none: 'No places on the lists.',
   },
@@ -389,6 +393,9 @@ const fi: Strings = {
   accolades: {
     title: 'Sijat ennätyslistoilla',
     about: (top) => `Tämän pelin tulokset, jotka ovat nyt kaikkien pelien ${top} parhaan joukossa.`,
+    aboutCount: (top, players) => `Tämän pelin tulokset, jotka ovat nyt ${players} pelaajan pelien ${top} parhaan joukossa.`,
+    allGames: 'Kaikki pelit',
+    sameCount: (players) => `${players} pelaajaa`,
     personalBest: 'Oma ennätys: pienin pistemäärä',
     none: 'Ei sijoja listoilla.',
   },

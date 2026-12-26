@@ -206,6 +206,8 @@ tr.lappu > :first-child { background: var(--highlight); }
 .deal { margin: 0; }
 .line.first { stroke-width: 3; }
 .around { display: flex; justify-content: space-between; }
+.places { grid-row: 3; }
+.places .segments { width: fit-content; margin-top: 0.5rem; font-size: 0.9rem; }
 .records.plain { grid-template-columns: repeat(auto-fill, minmax(min(24rem, 100%), 1fr)); margin-top: 1.5rem; padding: 0; }
 .game thead [class^='medal'] { color: var(--text); }
 .game thead .key { margin: 0 0.15rem; vertical-align: baseline; }
