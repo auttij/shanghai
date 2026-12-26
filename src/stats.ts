@@ -46,6 +46,13 @@ export function winners(game: Game): GamePlayer[] {
   return players.filter((p) => p.total === lowest)
 }
 
+/** The place of each player in a finished game, by id. Equal totals share a place. Players who left have none. */
+export function places(game: Game): Map<number, number> {
+  if (game.status !== 'finished') return new Map()
+  const players = stayed(game)
+  return new Map(players.map((p) => [p.id, players.filter((other) => other.total < p.total).length + 1]))
+}
+
 export function playerStats(allGames: Game[]): PlayerStats[] {
   const data = new Map<number, { name: string; totals: number[]; wins: number; rounds: number[][] }>()
   for (const game of finished(allGames)) {

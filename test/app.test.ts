@@ -225,3 +225,34 @@ test('the deal moves one seat each round and skips players who left', async () =
   await post('/games/1/left', { player: String(d) })
   assert.deepEqual([1, 2, 3].map(names), ['Cy Dee', 'Ann Bob', 'Bob Cy'])
 })
+
+/** Three finished games of Ann, Bob, Cy and Dee. The second one has a tie for second place. */
+async function played() {
+  const site = setup()
+  await site.login()
+  const play = async (number: number, scores: number[][]) => {
+    await site.post('/games', seats('Ann', 'Bob', 'Cy', 'Dee'))
+    const ids = getGame(site.db, number)!.players.map((p) => p.id)
+    for (const [i, row] of scores.entries()) {
+      const body = Object.fromEntries(row.map((points, k) => [`p${ids[k]}`, String(points)]))
+      assert.equal((await site.post(`/games/${number}/rounds/${i + 1}`, body)).status, 303)
+    }
+  }
+  const quiet = Array.from({ length: 6 }, () => [0, 5, 5, 10])
+  await play(1, [[90, 0, 20, 30], ...quiet])
+  await play(2, [[0, 5, 5, 9], ...quiet])
+  await play(3, [[4, 0, 6, 9], [0, 5, 5, 9]])
+  return site
+}
+
+test('the page of a finished game shows places, rating changes and links to other games', async () => {
+  const { get } = await played()
+  const { text } = await get('/games/2')
+  const medals = [...text.matchAll(/<th scope="col" class="(medal-\d)?">/g)].map((m) => m[1])
+  assert.deepEqual(medals, ['medal-1', 'medal-2', 'medal-2', undefined], 'a tie shares the medal')
+  assert.match(text, /href="\/games\/1" rel="prev"/)
+  assert.match(text, /href="\/games\/3" rel="next"/)
+  assert.match(text, /<tr class="change">/)
+  const open = (await get('/games/3')).text
+  assert.doesNotMatch(open, /medal-|rel="next"|<tr class="change">/, 'not finished')
+})

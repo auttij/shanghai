@@ -13,7 +13,7 @@ import type { PlayerRating } from './ratings.ts'
 import { CERTAIN_GAMES, START } from './ratings.ts'
 import type { RecordList, RecordSection } from './records.ts'
 import type { headToHead, PlayerStats, roundSummary } from './stats.ts'
-import { winners } from './stats.ts'
+import { places, winners } from './stats.ts'
 
 type Html = ReturnType<typeof html>
 const rounds = Array.from({ length: ROUNDS }, (_, i) => i + 1)
@@ -350,8 +350,17 @@ export function gamesTable(games: Game[]) {
   </div>`
 }
 
+/** What the page of a game shows from other games. */
+export type GameInfo = {
+  previous?: number
+  next?: number
+  /** Rating changes in this game, by player. Empty if the game is not finished. */
+  ratingChanges: Map<number, number>
+}
+
 export function gamePage(
   game: Game,
+  info: GameInfo,
   role: Role | null,
   editRound: number | null,
   error?: string,
@@ -360,6 +369,7 @@ export function gamePage(
 ) {
   const canEdit = role !== null
   const won = new Set(winners(game).map((p) => p.id))
+  const place = places(game)
   const formRound = editRound ?? (game.status === 'in_progress' ? game.roundsPlayed + 1 : null)
   const special = lappuLoppu(game)
   const editable = canEdit && game.status !== 'abandoned'
@@ -385,6 +395,10 @@ export function gamePage(
     <button>${t().save}</button>
   </form>`
   return html`
+    <nav class="around">
+      ${info.previous ? html`<a href="/games/${info.previous}" rel="prev" aria-label="${t().previousGame}">← #${info.previous}</a>` : ''}
+      ${info.next ? html`<a href="/games/${info.next}" rel="next" aria-label="${t().nextGame}">#${info.next} →</a>` : ''}
+    </nav>
     <p>
       ${t().status[game.status]}${game.playedOn ? `, ${game.playedOn}` : ''}.
       ${won.size
@@ -399,17 +413,25 @@ export function gamePage(
     </p>
     ${error ? html`<p class="error" role="alert">${error}</p>` : ''}
     <div class="scroll">
-      <table>
+      <table class="game">
         <thead>
           <tr>
             <th scope="col">${t().round}</th>
-            ${game.players.map((p) => html`<th scope="col"><a href="/players/${p.id}">${p.name}</a></th>`)}
+            ${game.players.map((p) => {
+              const n = place.get(p.id)
+              return html`<th scope="col" class="${n && n <= 3 ? `medal-${n}` : ''}">
+                <span class="place">${n ? `${n}. ` : ''}</span>
+                <a href="/players/${p.id}">${p.name}</a>
+              </th>`
+            })}
           </tr>
         </thead>
         <tbody>
           ${rounds.slice(0, game.roundsPlayed).map(
             (r) =>
-              html`<tr class="${special.some((x) => x.round === r) ? 'lappu' : ''}">
+              html`<tr
+                class="${special.some((x) => x.round === r) ? 'lappu' : ''}"
+              >
                 <th scope="row">
                   ${editable ? html`<a href="/games/${game.number}?edit=${r}" aria-label="${t().editRound(r)}">${r}</a>` : r}
                   <small class="target">${TARGETS[r - 1]}</small>
@@ -419,17 +441,26 @@ export function gamePage(
                   // Say it only when it is not what the points suggest.
                   const surprise = points !== undefined && hasPlaced(p, r) !== estimatePlaced(points)
                   return html`<td class="${points === 0 ? 'zero' : ''}">
-                    ${surprise ? html`<small>${hasPlaced(p, r) ? t().placed : t().notPlaced}</small> ` : ''}${points ?? '-'}
+                    ${surprise ? html`<small>${hasPlaced(p, r) ? t().placed : t().notPlaced}</small> ` : ''}<span class="points">${points ?? '-'}</span>
                   </td>`
                 })}
               </tr>`,
           )}
         </tbody>
         <tfoot>
-          <tr>
+          <tr class="sums">
             <th scope="row">${t().total}</th>
             ${game.players.map((p) => html`<td class="${won.has(p.id) ? 'winner' : ''}">${p.total}</td>`)}
           </tr>
+          ${info.ratingChanges.size
+            ? html`<tr class="change">
+                <th scope="row">${t().rating}</th>
+                ${game.players.map((p) => {
+                  const change = info.ratingChanges.get(p.id)
+                  return html`<td class="${change && change > 0 ? 'good' : ''}">${change === undefined ? '-' : signed(change)}</td>`
+                })}
+              </tr>`
+            : ''}
         </tfoot>
       </table>
     </div>

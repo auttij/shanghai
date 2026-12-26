@@ -45,6 +45,12 @@ export function createApp(db: DatabaseSync, passcodes: Passcodes = {}) {
   const page = (c: Context, title: string, body: ReturnType<typeof html>, status: 200 | 400 | 401 | 403 | 404 = 200) =>
     c.html(views.layout(title, canEdit(c), body, pageUrl(c)), status)
   const findGame = (c: Context) => store.getGame(db, Number(c.req.param('number')))
+  const gameInfo = (game: store.Game): views.GameInfo => {
+    const games = store.loadGames(db)
+    const at = games.findIndex((g) => g.number === game.number)
+    const changes = ratings(games).flatMap((p) => p.history.filter((h) => h.game === game.number).map((h) => [p.id, h.change] as const))
+    return { previous: games[at - 1]?.number, next: games[at + 1]?.number, ratingChanges: new Map(changes) }
+  }
   const notFound = (c: Context) => page(c, t().notFound, html`<p>${t().notFoundText}</p>`, 404)
 
   app.use(
@@ -176,7 +182,7 @@ export function createApp(db: DatabaseSync, passcodes: Passcodes = {}) {
     if (!game) return notFound(c)
     const edit = Number(c.req.query('edit'))
     const editRound = Number.isInteger(edit) && edit >= 1 && edit <= game.roundsPlayed ? edit : null
-    return page(c, t().gameNumber(game.number), views.gamePage(game, role(c), editRound))
+    return page(c, t().gameNumber(game.number), views.gamePage(game, gameInfo(game), role(c), editRound))
   })
 
   /** The "Placed" boxes, or undefined if the browser did not show them. */
@@ -201,7 +207,7 @@ export function createApp(db: DatabaseSync, passcodes: Passcodes = {}) {
         const round = Number(c.req.param('round'))
         const entered = new Map(game.players.map((p) => [p.id, String(form.get(`p${p.id}`) ?? '')]))
         const editRound = round >= 1 && round <= game.roundsPlayed ? round : null
-        const body = views.gamePage(game, role(c), editRound, error.message, round ? entered : undefined, readChoices(game, form))
+        const body = views.gamePage(game, gameInfo(game), role(c), editRound, error.message, round ? entered : undefined, readChoices(game, form))
         return page(c, t().gameNumber(game.number), body, 400)
       }
     }
@@ -237,7 +243,7 @@ export function createApp(db: DatabaseSync, passcodes: Passcodes = {}) {
       return c.redirect('/games', 303)
     }
     const error = admin ? t().errors.confirmDelete : t().errors.adminOnly
-    return page(c, t().gameNumber(game.number), views.gamePage(game, role(c), null, error), admin ? 400 : 403)
+    return page(c, t().gameNumber(game.number), views.gamePage(game, gameInfo(game), role(c), null, error), admin ? 400 : 403)
   })
 
   app.get('/rules', (c) => page(c, t().rules, rulesPage(views.targetText)))
