@@ -12,9 +12,25 @@ You need Node.js 24 or later.
 4. Start the site: `npm run dev`
 5. Open http://localhost:3000
 
-Anyone can read the site. You need the passcode to add or edit scores. To delete games, also set `SHANGHAI_ADMIN_PASSCODE` and log in with it. The delete button is in the settings of each game.
+`npm run dev` restarts the site when a file in `src/` or `public/` changes. After a change in `.env`, restart it yourself.
 
-## Rules in the code
+## Use it
+
+Anyone can read the site. There are two passcodes in `.env`, and both use the same login page:
+
+| Passcode | Rights |
+|---|---|
+| `SHANGHAI_PASSCODE` | Start games, add and correct scores |
+| `SHANGHAI_ADMIN_PASSCODE` (optional) | The same, and delete games |
+
+- **New game:** choose 3 to 5 players in seat order. The player in seat 1 deals first.
+- **Score entry:** add the points of each round. The page shows who deals and who starts.
+- **Correct a round:** select the round number in the game table.
+- **Game settings:** change the date or the first dealer, mark a player who left early, or abandon the game. An admin can also delete the game here.
+
+## How the statistics work
+
+The rules of the card game are on the Rules page of the site (`src/rules.ts`).
 
 - The lowest total wins. If players tie, each of them gets a win.
 - Exactly one player has 0 points in each round.
@@ -27,7 +43,7 @@ The database stores only raw scores. `src/stats.ts` calculates everything else.
 
 ## Languages
 
-The site is in English and Finnish. All text is in `src/i18n.ts`. A visitor gets the language of their browser, until they choose one in the menu.
+The site is in English and Finnish. The text is in `src/i18n.ts`, and the rules of the game are in `src/rules.ts`. A visitor gets the language of their browser, until they choose one in the menu.
 
 ## Test it
 
