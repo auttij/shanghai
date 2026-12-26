@@ -9,6 +9,7 @@ const player = (id: number, name: string, scores: number[]) => ({
   leftAfterRound: scores.length < 7 ? scores.length : null,
   scores,
   placed: scores.map(() => null as boolean | null),
+  jokers: [],
   total: scores.reduce((a, b) => a + b, 0),
 })
 const game: Game = {

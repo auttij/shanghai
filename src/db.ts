@@ -7,6 +7,9 @@ import { t } from './i18n.ts'
 export const TARGETS = ['33', '3S', 'SS', '333', '33S', '3SS', 'SSS'] as const
 export const ROUNDS = TARGETS.length
 
+/** Two decks have two jokers. */
+export const MAX_JOKERS = 2
+
 export const MIN_PLAYERS = 3
 export const MAX_PLAYERS = 5
 
@@ -20,6 +23,8 @@ export type GamePlayer = {
   scores: number[]
   /** By round: true or false if somebody recorded it, null if it must be estimated. See placing.ts. */
   placed: (boolean | null)[]
+  /** By round: how many jokers the player got, or null if nobody counted. */
+  jokers: (number | null)[]
   total: number
 }
 
@@ -50,6 +55,7 @@ export function openDb(path: string): DatabaseSync {
     if (!columns.some((column) => column.name === name)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${name} ${type}`)
   }
   addColumn('scores', 'placed', 'INTEGER CHECK (placed IN (0, 1))')
+  addColumn('scores', 'jokers', 'INTEGER CHECK (jokers BETWEEN 0 AND 2)')
   addColumn('games', 'first_dealer', 'INTEGER REFERENCES players(id)')
   return db
 }
@@ -120,6 +126,7 @@ export function loadGames(db: DatabaseSync): Game[] {
       leftAfterRound: row.left_after_round,
       scores: [],
       placed: [],
+      jokers: [],
       total: 0,
     }
     games.get(row.game_id)!.players.push(player)
@@ -127,18 +134,20 @@ export function loadGames(db: DatabaseSync): Game[] {
   }
 
   const scoreRows = db
-    .prepare('SELECT game_id, player_id, round, points, placed FROM scores ORDER BY round')
+    .prepare('SELECT game_id, player_id, round, points, placed, jokers FROM scores ORDER BY round')
     .all() as unknown as {
     game_id: number
     player_id: number
     round: number
     points: number
     placed: number | null
+    jokers: number | null
   }[]
   for (const row of scoreRows) {
     const player = byKey.get(`${row.game_id}:${row.player_id}`)!
     player.scores[row.round - 1] = row.points
     player.placed[row.round - 1] = row.placed === null ? null : row.placed === 1
+    player.jokers[row.round - 1] = row.jokers
     player.total += row.points
     const game = games.get(row.game_id)!
     game.roundsPlayed = Math.max(game.roundsPlayed, row.round)
@@ -205,13 +214,17 @@ export function setFirstDealer(db: DatabaseSync, game: Game, playerId: number): 
   db.prepare('UPDATE games SET first_dealer = ? WHERE id = ?').run(playerId, game.id)
 }
 
-/** Adds the next round, or corrects an earlier one. */
+/**
+ * Adds the next round, or corrects an earlier one.
+ * `jokers` has the counted numbers. If it has at least one player, the other players got none.
+ */
 export function saveRound(
   db: DatabaseSync,
   game: Game,
   round: number,
   points: Map<number, number>,
   placed = new Map<number, boolean | null>(),
+  jokers = new Map<number, number>(),
 ): void {
   if (game.status === 'abandoned') throw new InputError(t().errors.abandoned)
   if (!Number.isInteger(round) || round < 1 || round > ROUNDS || round > game.roundsPlayed + 1) {
@@ -225,14 +238,20 @@ export function saveRound(
   if (values.filter((v) => v === 0).length !== 1) {
     throw new InputError(t().errors.oneZero)
   }
+  if ([...jokers.values()].some((n) => !Number.isInteger(n) || n < 0 || n > MAX_JOKERS)) {
+    throw new InputError(t().errors.jokers(MAX_JOKERS))
+  }
+  const counted = active.some((p) => jokers.has(p.id))
   transaction(db, () => {
     const save = db.prepare(
-      `INSERT INTO scores (game_id, player_id, round, points, placed) VALUES (?, ?, ?, ?, ?)
-       ON CONFLICT (game_id, player_id, round) DO UPDATE SET points = excluded.points, placed = excluded.placed`,
+      `INSERT INTO scores (game_id, player_id, round, points, placed, jokers) VALUES (?, ?, ?, ?, ?, ?)
+       ON CONFLICT (game_id, player_id, round)
+       DO UPDATE SET points = excluded.points, placed = excluded.placed, jokers = excluded.jokers`,
     )
     for (const player of active) {
       const mark = placed.get(player.id) ?? null
-      save.run(game.id, player.id, round, points.get(player.id)!, mark === null ? null : Number(mark))
+      const amount = counted ? (jokers.get(player.id) ?? 0) : null
+      save.run(game.id, player.id, round, points.get(player.id)!, mark === null ? null : Number(mark), amount)
     }
     if (round === ROUNDS) db.prepare(`UPDATE games SET status = 'finished' WHERE id = ?`).run(game.id)
   })

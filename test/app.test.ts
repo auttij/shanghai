@@ -126,16 +126,17 @@ test('placed marks are saved with the round, and can be changed', async () => {
   assert.match(page, new RegExp(`value="${bob}"[^>]*data-chosen="false"`))
 })
 
-test('an old database gets the new column', () => {
+test('an old database gets the new columns', () => {
   const dir = mkdtempSync(join(tmpdir(), 'shanghai-'))
   try {
     const old = openDb(join(dir, 'old.db'))
     createGame(old, ['Ann', 'Bob', 'Cy'], null)
     old.exec('ALTER TABLE scores DROP COLUMN placed')
+    old.exec('ALTER TABLE scores DROP COLUMN jokers')
     old.exec('INSERT INTO scores (game_id, player_id, round, points) VALUES (1, 1, 1, 0), (1, 2, 1, 48), (1, 3, 1, 90)')
     old.close()
     const db = openDb(join(dir, 'old.db'))
-    assert.deepEqual(getGame(db, 1)!.players.map((p) => [p.scores[0], p.placed[0]]), [[0, null], [48, null], [90, null]])
+    assert.deepEqual(getGame(db, 1)!.players.map((p) => [p.scores[0], p.placed[0], p.jokers[0]]), [[0, null, null], [48, null, null], [90, null, null]])
     db.close()
   } finally {
     rmSync(dir, { recursive: true })
@@ -402,4 +403,33 @@ test('the players page has medals for the chosen order, latest places and the ne
   await post('/games', seats('Ann', 'Bob', 'Cy'))
   assert.match((await get('/')).text, /Game in progress: <a href="\/games\/4">/)
   assert.match((await get('/?players=4')).text, /Newest game: <a href="\/games\/2">/)
+})
+
+test('jokers are saved for all players of a round, or for none', async () => {
+  const { db, post, get, login } = setup()
+  await login()
+  await post('/games', seats('Ann', 'Bob', 'Cy'))
+  const [ann, bob, cy] = getGame(db, 1)!.players.map((p) => p.id)
+  const save = (round: number, jokers: Record<string, string>, bobPoints = '20') =>
+    post(`/games/1/rounds/${round}`, { [`p${ann}`]: '0', [`p${bob}`]: bobPoints, [`p${cy}`]: '30', ...jokers })
+  const saved = (round: number) => getGame(db, 1)!.players.map((p) => p.jokers[round - 1])
+
+  await save(1, { [`j${ann}`]: '', [`j${bob}`]: '', [`j${cy}`]: '' })
+  assert.deepEqual(saved(1), [null, null, null], 'nobody counted')
+  await save(2, { [`j${ann}`]: '', [`j${bob}`]: '2' })
+  assert.deepEqual(saved(2), [0, 2, 0], 'the others got none')
+  await save(3, { [`j${ann}`]: '0' })
+  assert.deepEqual(saved(3), [0, 0, 0])
+  for (const wrong of ['3', '-1', '1.5', 'x']) assert.equal((await save(4, { [`j${bob}`]: wrong })).status, 400, wrong)
+  assert.equal(getGame(db, 1)!.roundsPlayed, 3)
+
+  assert.match((await get('/games/1')).text, /aria-label="2 jokers"/)
+  const checked = (page: string) => [...page.matchAll(/name="j\d+" value="(\d?)"[^>]*checked/g)].map((m) => m[1])
+  assert.deepEqual(checked((await get('/games/1')).text), ['', '', ''], 'a new round')
+  assert.deepEqual(checked((await get('/games/1?edit=2')).text), ['0', '2', '0'], 'a correction')
+  const failed = await (await save(4, { [`j${bob}`]: '1' }, '0')).text()
+  assert.deepEqual(checked(failed), ['', '1', ''], 'after a mistake')
+
+  await save(2, { [`j${bob}`]: '' })
+  assert.deepEqual(saved(2), [null, null, null], 'a correction can remove them')
 })

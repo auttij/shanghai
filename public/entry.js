@@ -25,6 +25,20 @@ for (const form of document.querySelectorAll('[data-placed-limit]')) {
   }
 }
 
+// Score entry: the jokers of a round are known for all players or for none.
+for (const form of document.querySelectorAll('[data-placed-limit]')) {
+  const groups = [...form.querySelectorAll('.jokers')]
+  form.addEventListener('change', (event) => {
+    const own = event.target.closest('.jokers')
+    if (!own) return
+    for (const group of groups) {
+      const chosen = group.querySelector('input:checked')?.value ?? ''
+      if (group === own || (event.target.value !== '' && chosen !== '')) continue
+      group.querySelector(`input[value="${event.target.value === '' ? '' : '0'}"]`).checked = true
+    }
+  })
+}
+
 // New game: a player who has a seat is not in the other lists, and the optional seats
 // appear when the seats before them are filled. Without this file, all seats are shown.
 for (const form of document.querySelectorAll('[data-min-seats]')) {

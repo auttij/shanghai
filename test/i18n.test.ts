@@ -11,7 +11,7 @@ function setup() {
     for (let round = 1; round <= 7; round++) {
       const current = getGame(db, game)!
       const ids = current.players.map((p) => p.id)
-      saveRound(db, current, round, new Map(ids.map((id, i) => [id, [0, 70, 90][(i + round + game) % 3]!])))
+      saveRound(db, current, round, new Map(ids.map((id, i) => [id, [0, 70, 90][(i + round + game) % 3]!])), undefined, new Map([[ids[round % 3]!, round % 3]]))
       if (game === 5 && round === 6) toggleLeft(db, getGame(db, game)!, ids[2]!)
     }
   }

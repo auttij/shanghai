@@ -44,6 +44,7 @@ The GitHub repository is public.
 - Throw `InputError` with a text from `t().errors` for mistakes in the user's input.
 - Imported games can break today's limits. One of them has six players. The limit of 3 to 5 players is only for new games.
 - `scores.placed` is NULL when nobody recorded it. Then `src/placing.ts` estimates it from the points. A recorded value always wins.
+- `scores.jokers` is NULL when nobody counted, which is not the same as 0. A round has the count for all of its players or for none.
 - Do not change the limit in `placing.ts` to a calculated one. The user has confirmed it against rounds that they remember, and the tests contain those rounds.
 - Keep `referrerPolicy: 'same-origin'`. With `no-referrer`, browsers send `Origin: null` and the login fails.
 

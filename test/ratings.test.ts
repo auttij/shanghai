@@ -11,6 +11,7 @@ function game(number: number, totals: Record<number, number>): Game {
     leftAfterRound: total < 0 ? 1 : null,
     scores: [],
     placed: [],
+    jokers: [],
     total: Math.abs(total),
   }))
   return { id: number, number, playedOn: null, status: 'finished', notes: null, firstDealer: null, players, roundsPlayed: 7 }

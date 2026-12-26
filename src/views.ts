@@ -2,7 +2,7 @@ import { html } from 'hono/html'
 import type { Role } from './auth.ts'
 import { ratingChart } from './chart.ts'
 import type { Game, GamePlayer } from './db.ts'
-import { activePlayers, dealing, MAX_PLAYERS, MIN_PLAYERS, ROUNDS, TARGETS } from './db.ts'
+import { activePlayers, dealing, MAX_JOKERS, MAX_PLAYERS, MIN_PLAYERS, ROUNDS, TARGETS } from './db.ts'
 import { scoreDots } from './dots.ts'
 import { flags } from './flags.ts'
 import type { Language } from './i18n.ts'
@@ -367,6 +367,21 @@ export const ACCOLADE_TOP = 10
 /** The same for games with one number of players. There are fewer of them, so more results are near the top. */
 export const ACCOLADE_TOP_SAME = 3
 
+/** The choice of 0, 1 or 2 jokers for one player. The first choice means that nobody counted them. */
+function jokerChoice(player: GamePlayer, chosen: number | null | undefined) {
+  const option = (value: string, label: string, aria: string) =>
+    html`<label
+      ><input type="radio" name="j${player.id}" value="${value}" aria-label="${aria}" ${
+        value === String(chosen ?? '') ? 'checked' : ''
+      } /><span>${label}</span></label
+    >`
+  return html`<div class="jokers" role="radiogroup" aria-label="${t().jokersAria(player.name)}">
+    <small aria-hidden="true">${t().jokers}</small>
+    ${option('', '–', t().notCounted)}
+    ${Array.from({ length: MAX_JOKERS + 1 }, (_, n) => option(String(n), String(n), String(n)))}
+  </div>`
+}
+
 /** What the page of a game shows from other games. */
 export type GameInfo = {
   previous?: number
@@ -433,6 +448,7 @@ export function gamePage(
   error?: string,
   entered?: Map<number, string>,
   choices?: Map<number, boolean>,
+  jokerChoices?: Map<number, number>,
 ) {
   const canEdit = role !== null
   const won = new Set(winners(game).map((p) => p.id))
@@ -511,7 +527,13 @@ export function gamePage(
                   const points = p.scores[r - 1]
                   // Say it only when it is not what the points suggest.
                   const surprise = points !== undefined && hasPlaced(p, r) !== estimatePlaced(points)
+                  const jokers = p.jokers[r - 1] ?? 0
                   return html`<td class="${points === 0 ? 'zero' : ''}">
+                    ${jokers
+                      ? html`<span class="joker" role="img" aria-label="${t().jokerCount(jokers)}" title="${t().jokerCount(jokers)}"
+                          >${'🃏'.repeat(jokers)}</span
+                        > `
+                      : ''}
                     ${surprise ? html`<small>${hasPlaced(p, r) ? t().placed : t().notPlaced}</small> ` : ''}<span class="points">${points ?? '-'}</span>
                   </td>`
                 })}
@@ -575,9 +597,11 @@ export function gamePage(
                 />
                 ${t().placedBox}</label
               >
+              ${jokerChoice(p, entered ? jokerChoices?.get(p.id) : editRound ? p.jokers[formRound - 1] : null)}
             </div>`
           })}
           <p class="placed"><small>${t().placedHelp}</small></p>
+          <p class="help"><small>${t().jokersHelp}</small></p>
           <button>${t().saveRound}</button>
           ${editRound ? html`<a href="/games/${game.number}">${t().cancel}</a>` : ''}
         </form>`

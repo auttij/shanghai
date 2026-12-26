@@ -156,6 +156,11 @@ const en = {
   correctRound: (n: number) => `Correct round ${n}`,
   placedAria: (name: string) => `${name} placed their cards`,
   placedHelp: '“Placed” is suggested from the points. Change it if it is wrong.',
+  jokers: 'Jokers',
+  jokerCount: (n: number) => (n === 1 ? '1 joker' : `${n} jokers`),
+  jokersAria: (name: string) => `Jokers of ${name}`,
+  notCounted: 'Not counted',
+  jokersHelp: 'Jokers: all that the player got in the round, also in the first hand. If you choose a number for one player, the others get 0. Choose “–” if nobody counted.',
   saveRound: 'Save round',
   cancel: 'Cancel',
   dealer: 'Dealer',
@@ -294,6 +299,7 @@ const en = {
   editingOff: 'Editing is off. To turn it on, set this on the server:',
 
   errors: {
+    jokers: (max: number) => `A player can get 0 to ${max} jokers in a round.`,
     twice: 'The same player is listed twice.',
     tooFew: (min: number) => `Choose at least ${min} players.`,
     tooMany: (max: number) => `A game can have at most ${max} players.`,
@@ -462,6 +468,11 @@ const fi: Strings = {
   correctRound: (n) => `Korjaa kierros ${n}`,
   placedAria: (name) => `${name} pöytäsi korttinsa`,
   placedHelp: '”Pöytäsi” ehdotetaan pisteiden perusteella. Muuta sitä, jos se on väärin.',
+  jokers: 'Jokerit',
+  jokerCount: (n) => (n === 1 ? '1 jokeri' : `${n} jokeria`),
+  jokersAria: (name) => `Jokerit: ${name}`,
+  notCounted: 'Ei laskettu',
+  jokersHelp: 'Jokerit: kaikki, jotka pelaaja sai kierroksen aikana, myös alkukädessä. Kun valitset määrän yhdelle pelaajalle, muut saavat arvon 0. Valitse ”–”, jos kukaan ei laskenut.',
   saveRound: 'Tallenna kierros',
   cancel: 'Peruuta',
   dealer: 'Jakaja',
@@ -593,6 +604,7 @@ const fi: Strings = {
   editingOff: 'Muokkaus ei ole käytössä. Ota se käyttöön asettamalla palvelimelle:',
 
   errors: {
+    jokers: (max) => `Pelaaja voi saada kierroksella 0-${max} jokeria.`,
     twice: 'Sama pelaaja on listalla kahdesti.',
     tooFew: (min) => `Valitse vähintään ${min} pelaajaa.`,
     tooMany: (max) => `Pelissä voi olla enintään ${max} pelaajaa.`,

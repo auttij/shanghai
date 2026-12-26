@@ -107,7 +107,7 @@ dd { margin: 0; font-size: 1.5rem; font-weight: 700; }
 form { display: grid; gap: 1rem; justify-items: start; max-width: 32rem; margin: 1rem 0; }
 form h2 { margin: 0; }
 .card { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 1rem; }
-.score { display: flex; gap: 1rem; align-items: center; width: 100%; }
+.score { display: flex; flex-wrap: wrap; gap: 0.5rem 1rem; align-items: center; width: 100%; }
 .score > label:first-child { flex: 1; }
 label.placed { padding: 0.5rem 0; }
 .placed { margin: 0; }
@@ -260,3 +260,12 @@ tr.lappu > :first-child { background: var(--highlight); }
 .move { margin-left: 0.15rem; font-size: 0.75rem; font-weight: 600; }
 .move.up { color: var(--accent); }
 .move.down { color: var(--error); }
+.jokers { display: flex; justify-content: flex-end; align-items: center; gap: 4px; width: 100%; }
+.jokers small { margin-right: 0.35rem; }
+.jokers input { position: absolute; opacity: 0; }
+.jokers label { position: relative; cursor: pointer; }
+.jokers span { display: grid; place-items: center; min-width: 2.75rem; height: 2.25rem; border: 1px solid var(--line); border-radius: 6px; }
+.jokers input:checked + span { border-color: var(--accent); background: var(--panel-head); color: var(--accent); font-weight: 700; }
+.jokers input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 2px; }
+.score:has(.jokers) + .score { padding-top: 0.75rem; border-top: 1px solid var(--line); }
+.help { margin: 0; }

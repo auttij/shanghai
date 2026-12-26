@@ -195,6 +195,15 @@ export function createApp(db: DatabaseSync, passcodes: Passcodes = {}) {
     return new Map(game.players.map((p) => [p.id, checked.has(p.id)]))
   }
 
+  /** The numbers of jokers that were chosen. Empty if nobody counted. */
+  const readJokers = (game: store.Game, form: FormData) =>
+    new Map(
+      game.players.flatMap((p): [number, number][] => {
+        const value = String(form.get(`j${p.id}`) ?? '')
+        return value === '' ? [] : [[p.id, Number(value)]]
+      }),
+    )
+
   /** Runs a change to a game, then shows the game. Input errors are shown on the game page. */
   const change =
     (work: (game: store.Game, form: FormData, c: Context) => void) =>
@@ -210,7 +219,7 @@ export function createApp(db: DatabaseSync, passcodes: Passcodes = {}) {
         const round = Number(c.req.param('round'))
         const entered = new Map(game.players.map((p) => [p.id, String(form.get(`p${p.id}`) ?? '')]))
         const editRound = round >= 1 && round <= game.roundsPlayed ? round : null
-        const body = views.gamePage(game, gameInfo(game), role(c), editRound, error.message, round ? entered : undefined, readChoices(game, form))
+        const body = views.gamePage(game, gameInfo(game), role(c), editRound, error.message, round ? entered : undefined, readChoices(game, form), readJokers(game, form))
         return page(c, t().gameNumber(game.number), body, 400)
       }
     }
@@ -228,7 +237,7 @@ export function createApp(db: DatabaseSync, passcodes: Passcodes = {}) {
       const marks = new Map(
         game.players.map((p) => [p.id, markToSave(p, round, points.get(p.id) ?? 0, choices?.get(p.id))]),
       )
-      store.saveRound(db, game, round, points, marks)
+      store.saveRound(db, game, round, points, marks, readJokers(game, form))
     }),
   )
   app.post('/games/:number/dealer', change((game, form) => store.setFirstDealer(db, game, Number(form.get('player')))))

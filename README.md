@@ -25,6 +25,7 @@ Anyone can read the site. There are two passcodes in `.env`, and both use the sa
 
 - **New game:** choose 3 to 5 players in seat order. The player in seat 1 deals first.
 - **Score entry:** add the points of each round. The page shows who deals and who starts.
+- **Jokers:** when you enter a round, you can also choose how many jokers each player got. If nobody counted, leave the choice at “–”.
 - **Correct a round:** select the round number in the game table.
 - **Game settings:** change the date or the first dealer, mark a player who left early, or abandon the game. An admin can also delete the game here.
 

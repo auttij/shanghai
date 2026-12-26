@@ -28,6 +28,7 @@ CREATE TABLE IF NOT EXISTS scores (
   round INTEGER NOT NULL CHECK (round BETWEEN 1 AND 7),
   points INTEGER NOT NULL CHECK (points >= 0),
   placed INTEGER CHECK (placed IN (0, 1)), -- NULL if unknown: estimated from the points
+  jokers INTEGER CHECK (jokers BETWEEN 0 AND 2), -- NULL if nobody counted them
   PRIMARY KEY (game_id, player_id, round),
   FOREIGN KEY (game_id, player_id) REFERENCES game_players(game_id, player_id)
 );
