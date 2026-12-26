@@ -60,7 +60,7 @@ dd { margin: 0; font-size: 1.5rem; font-weight: 700; }
 .records h3 { grid-row: 1; margin: 0; font-size: 1rem; }
 .records p { grid-row: 2; margin: 0; line-height: 1.3; }
 .records ol, .records .chart, .records .none { grid-row: 3; margin: 0.5rem 0 0; }
-.records ol { list-style: none; max-height: 24rem; padding: 0; overflow-y: auto; scrollbar-width: thin; font-variant-numeric: tabular-nums; }
+.records ol { list-style: none; max-height: 26rem; padding: 0; overflow-y: auto; scrollbar-width: thin; font-variant-numeric: tabular-nums; }
 /* A shadow shows that there is more to scroll. The first two layers move with the list and cover it at the ends. */
 .records ol {
   background:
@@ -69,12 +69,20 @@ dd { margin: 0; font-size: 1.5rem; font-weight: 700; }
     linear-gradient(var(--shade), transparent) top / 100% 0.75rem scroll no-repeat,
     linear-gradient(transparent, var(--shade)) bottom / 100% 0.75rem scroll no-repeat;
 }
-.records ol li { display: grid; grid-template-columns: 1.75rem 2.25rem 1fr; gap: 0.5rem; align-items: baseline; padding: 0.2rem 0; }
+.records ol li { display: grid; grid-template-columns: 1.75rem 2.25rem 1fr; gap: 0.5rem; align-items: baseline; padding: 0.2rem 0.5rem; border-radius: 6px; }
+.records ol li + li { margin-top: 2px; }
+.medal-1 { background: var(--gold); }
+.medal-2 { background: var(--silver); }
+.medal-3 { background: var(--bronze); }
+[class^='medal'] :is(.rank, small) { color: var(--text); }
 .records strong { text-align: right; }
 .rank { color: var(--muted); }
 :root {
   --panel: light-dark(#eeefe9, #1b1f1e);
   --panel-head: light-dark(#dfe9e3, #26322e);
+  --gold: light-dark(#fae296, #5e4b12);
+  --silver: light-dark(#e1e5ea, #434b52);
+  --bronze: light-dark(#f3d3b8, #573822);
   --shade: light-dark(rgb(0 0 0 / 0.14), rgb(0 0 0 / 0.5));
 }
 @media (min-width: 52.01rem) {

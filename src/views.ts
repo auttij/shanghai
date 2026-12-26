@@ -666,7 +666,7 @@ const recordList = (list: RecordList) =>
       ? html`<ol>
           ${list.entries.map(
             (e) =>
-              html`<li>
+              html`<li class="${e.rank <= 3 ? `medal-${e.rank}` : ''}">
                 <span class="rank">${e.rank}.</span>
                 <strong>${e.value}</strong>
                 <span
