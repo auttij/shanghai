@@ -253,6 +253,15 @@ test('the page of a finished game shows places, rating changes and links to othe
   assert.match(text, /href="\/games\/1" rel="prev"/)
   assert.match(text, /href="\/games\/3" rel="next"/)
   assert.match(text, /<tr class="change">/)
+  const list = (await get('/games')).text
+  const results = [...list.matchAll(/class="result (winner)? ?(medal-\d)?"\s*>(\w+)/g)].map((m) => [m[3], m[1], m[2]])
+  assert.deepEqual(results.slice(-8, -4), [
+    ['Ann', 'winner', 'medal-1'],
+    ['Bob', undefined, 'medal-2'],
+    ['Cy', undefined, 'medal-2'],
+    ['Dee', undefined, undefined],
+  ])
+  assert.ok(results.slice(0, 4).every(([, , medal]) => !medal), 'a game in progress has no medals')
   const open = (await get('/games/3')).text
   assert.doesNotMatch(open, /medal-|rel="next"|<tr class="change">/, 'not finished')
 })

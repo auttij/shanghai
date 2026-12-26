@@ -30,9 +30,10 @@ thead a { color: inherit; }
 [aria-sort] a, [aria-current] { color: var(--accent); font-weight: 700; }
 .games th, .games td { text-align: left; }
 .games td:last-child { white-space: normal; }
-.result { display: inline-block; margin-right: 0.75rem; white-space: nowrap; }
+.result { display: inline-block; margin: 0.1rem 0.25rem 0.1rem 0; padding: 0 0.6rem; border-radius: 999px; white-space: nowrap; }
 .winner, .zero, .good { color: var(--accent); }
 .winner { font-weight: 700; }
+.result.winner { color: var(--text); }
 small { color: var(--muted); }
 small.good { color: var(--accent); }
 .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr)); gap: 0.75rem; }

@@ -329,7 +329,7 @@ export function gamesTable(games: Game[]) {
       </thead>
       <tbody>
         ${games.map((game) => {
-          const won = new Set(winners(game).map((p) => p.id))
+          const place = places(game)
           const order = [...game.players].sort(
             (a, b) => Number(a.leftAfterRound !== null) - Number(b.leftAfterRound !== null) || a.total - b.total,
           )
@@ -338,12 +338,12 @@ export function gamesTable(games: Game[]) {
             <td>${game.playedOn ?? '-'}</td>
             <td>
               ${game.status === 'finished' ? '' : html`<em>${t().status[game.status]}</em> `}
-              ${order.map(
-                (p) =>
-                  html`<span class="result ${won.has(p.id) ? 'winner' : ''}"
+              ${order.map((p) => {
+                const n = place.get(p.id)
+                return html`<span class="result ${n === 1 ? 'winner' : ''} ${n && n <= 3 ? `medal-${n}` : ''}"
                     >${p.name} ${p.total}${p.leftAfterRound !== null ? ` (${t().left})` : ''}</span
-                  > `,
-              )}
+                  > `
+              })}
             </td>
           </tr>`
         })}
