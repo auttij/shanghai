@@ -144,7 +144,7 @@ export const placeSquares = (results: Result[], title = false) =>
   })
 
 export const PLAYER_MINS = [1, 3, 5, 10]
-export const DEFAULT_MIN = 5
+const DEFAULT_MIN = 5
 
 /** The highest limit up to DEFAULT_MIN that leaves at least three players, or else the lowest limit. */
 export const defaultMin = (games: number[]) =>
@@ -170,12 +170,13 @@ function moveArrow(places: number | undefined) {
   >`
 }
 
-/** `games` are the chosen games. `moved` has the places that players moved in the newest game. */
+/** `games` are the chosen games. `moved` has the places that players moved in the newest game. `minChosen` is true if the visitor chose `min`. */
 export function playersPage(
   players: RankedPlayer[],
   moved: Map<number, number>,
   sort: Sort,
   min: number,
+  minChosen: boolean,
   games: Game[],
   count: CountChoice,
 ) {
@@ -192,13 +193,17 @@ export function playersPage(
     lappuLoppu: (p) => p.placing.lappuLoppu,
   }
   const columns = Object.keys(SORTS) as Sort[]
-  // The best number of each column is highlighted. Many games are not a good result, so that column has none.
+  // The best number of each column is highlighted, unless all are the same. Many games are not a good result.
   const best = new Map<Sort, number>(
-    columns.filter((key) => key !== 'games').map((key) => [key, Math.min(...players.map(SORTS[key]))]),
+    columns
+      .filter((key) => key !== 'games' && new Set(players.map(SORTS[key])).size > 1)
+      .map((key) => [key, Math.min(...players.map(SORTS[key]))]),
   )
+  // Only a limit that the visitor chose stays in the links.
+  const keepMin = minChosen ? `&min=${min}` : ''
   const query = count.current === null ? '' : `?players=${count.current}`
   return html`
-    ${countFilter(count, '/', `sort=${sort}&min=${min}`)}
+    ${countFilter(count, '/', `sort=${sort}${keepMin}`)}
     ${newestGame(games)}
     <p>${t().finishedGames(finished(games).length)}</p>
     <p class="filters">
@@ -209,7 +214,8 @@ export function playersPage(
       )}
       ${t().minGamesAfter}
     </p>
-    <div class="scroll">
+    ${players.length ? '' : html`<p>${t().noPlayersWithGames}</p>`}
+    <div class="scroll" ${players.length ? '' : 'hidden'}>
       <table class="ranking">
         <thead>
           <tr>
@@ -218,7 +224,7 @@ export function playersPage(
             ${columns.map(
               (key) =>
                 html`<th scope="col" ${key === sort ? html`aria-sort="other"` : ''}>
-                  <a href="/?sort=${key}&min=${min}${keepCount(count)}">${t().sorts[key]}</a>
+                  <a href="/?sort=${key}${keepMin}${keepCount(count)}">${t().sorts[key]}</a>
                 </th>`,
             )}
           </tr>

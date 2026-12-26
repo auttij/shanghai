@@ -395,7 +395,7 @@ test('the players page has medals for the chosen order, latest places and the ne
   assert.deepEqual((await rows('/?min=1&sort=average')).map(([name, place]) => `${place} ${name}`), ['1 Ann', '2 Bob', '3 Cy', '4 Dee', '5 Eve'])
   // The first order is by rating. Nobody has enough games for a certain rating, so nobody has a place.
   assert.ok((await rows('/?min=1')).every(([, place, medal]) => place === '' && !medal))
-  assert.equal((await rows('/')).length, 0, 'at least five games')
+  assert.equal((await rows('/')).length, 3, 'nobody has five games, so the limit is three')
   assert.equal((await rows('/?min=1&sort=deviation')).length, 5, 'an old link still works')
 
   const { text } = await get('/?min=1')
@@ -459,4 +459,17 @@ test('the default limit of games', () => {
   assert.equal(defaultMin([6, 3, 3, 3, 1]), 3)
   assert.equal(defaultMin([4, 2, 1]), 1)
   assert.equal(defaultMin([]), 1)
+})
+
+test('the players page chooses a limit of games that leaves some players', async () => {
+  const { get } = await counted()
+  const page = async (query: string) => (await get(`/${query}`)).text.split('<main>')[1]!
+  const chosen = (text: string) => text.match(/min=(\d+)[^>]*aria-current="true"/)?.[1]
+  assert.equal(chosen(await page('')), '3')
+  assert.equal(chosen(await page('?players=5')), '1')
+  assert.match(await page('?players=5'), /Eve<\/a>/)
+  assert.match(await page('?min=10'), /No player has this many games/)
+  // The heading links keep the limit only if the visitor chose it.
+  assert.match(await page(''), /href="\/\?sort=average"/)
+  assert.match(await page('?min=5'), /href="\/\?sort=average&(amp;)?min=5"/)
 })

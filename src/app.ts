@@ -111,8 +111,10 @@ export function createApp(db: DatabaseSync, passcodes: Passcodes = {}) {
     const { games, count } = chosenGames(c)
     const requested = c.req.query('sort') ?? ''
     const sort: Sort = Object.hasOwn(SORTS, requested) ? (requested as Sort) : 'rating'
-    const min = Math.max(1, Number.parseInt(c.req.query('min') ?? '', 10) || views.DEFAULT_MIN)
-    return page(c, t().players, views.playersPage(ranking(games, sort, min), moves(games, sort, min), sort, min, games, count))
+    const chosenMin = Number(c.req.query('min'))
+    const minChosen = views.PLAYER_MINS.includes(chosenMin)
+    const min = minChosen ? chosenMin : views.defaultMin(stats.playerStats(games).map((s) => s.games))
+    return page(c, t().players, views.playersPage(ranking(games, sort, min), moves(games, sort, min), sort, min, minChosen, games, count))
   })
 
   app.get('/players/:id', (c) => {
