@@ -19,8 +19,10 @@ type Text = {
   pointsTitle: string
   points: string
   cards: [string, string][]
-  lappuLoppuTitle: string
-  lappuLoppu: string
+  lingoTitle: string
+  lingoHelp: string
+  /** The group's own words, in the order of LINGO_CARDS. */
+  lingo: { name: string; meaning: string }[]
 }
 
 const texts: Record<Language, Text> = {
@@ -102,9 +104,23 @@ const texts: Record<Language, Text> = {
     pointsTitle: 'Points',
     points: 'The player who ends the round gets 0 points. All others get the value of the cards in their hand.',
     cards: [['2 to 10', '2 to 10'], ['J', '11'], ['Q', '12'], ['K', '13'], ['Ace', '21'], ['Joker (2 of clubs)', '21']],
-    lappuLoppuTitle: '“Lappu & Loppu”',
-    lappuLoppu:
-      'Not an official rule, just our name for it: you place your cards and end the round before anyone else has placed theirs.',
+    lingoTitle: 'Lingo',
+    lingoHelp: 'These are not official rules, just our own names for things that happen in the game.',
+    lingo: [
+      {
+        name: 'Lappu & Loppu',
+        meaning: 'You place your cards and end the round before anyone else has placed theirs.',
+      },
+      {
+        name: 'The illusion of choice',
+        meaning: 'You take a card from the draw deck, and it is the same as the top card of the discard pile.',
+      },
+      {
+        name: 'The ethical two of clubs',
+        meaning:
+          'You play the 2 of clubs as a 2 of clubs and not as a joker: in a set of twos, or in its own place in a straight flush of clubs.',
+      },
+    ],
   },
   fi: {
     goal: [
@@ -184,28 +200,42 @@ const texts: Record<Language, Text> = {
     pointsTitle: 'Pisteet',
     points: 'Kierroksen lopettaja saa 0 pistettä. Muut saavat käteen jääneiden korttien arvon.',
     cards: [['2-10', '2-10'], ['J', '11'], ['Q', '12'], ['K', '13'], ['Ässä', '21'], ['Jokeri (ristikakkonen)', '21']],
-    lappuLoppuTitle: '”Lappu & Loppu”',
-    lappuLoppu:
-      'Ei virallinen sääntö, vaan meidän oma nimityksemme: pelaaja pöytää ja lopettaa kierroksen ennen kuin kukaan muu on pöydännyt.',
+    lingoTitle: 'Omat termit',
+    lingoHelp: 'Nämä eivät ole virallisia sääntöjä, vaan omia nimityksiämme pelin tapahtumille.',
+    lingo: [
+      {
+        name: 'Lappu & Loppu',
+        meaning: 'Pelaaja pöytää ja lopettaa kierroksen ennen kuin kukaan muu on pöydännyt.',
+      },
+      {
+        name: 'Valinnan illuusio',
+        meaning: 'Pelaaja nostaa nostopakasta kortin, joka on sama kuin poistopakan päällimmäinen kortti.',
+      },
+      {
+        name: 'Eettinen ristikakkonen',
+        meaning:
+          'Pelaaja käyttää ristikakkosen ristikakkosena eikä jokerina: kakkosten joukossa tai omalla paikallaan ristien värisuorassa.',
+      },
+    ],
   },
 }
 
 const JOKER = '2♣'
 
-/** A drawn card, for example "10♥". */
-function card(name: string) {
+/** A drawn card, for example "10♥". The joker has its own color, unless `plain` is true. */
+function card(name: string, plain = false) {
   const suit = name.slice(-1)
   const color = '♥♦'.includes(suit) ? 'red' : ''
   // The last character asks for the plain symbol and not an emoji.
-  return html`<span class="playing ${color} ${name === JOKER ? 'joker-card' : ''}"
+  return html`<span class="playing ${color} ${name === JOKER && !plain ? 'joker-card' : ''}"
     ><b>${name.slice(0, -1)}</b><span>${suit}\uFE0E</span></span
   >`
 }
 
 /** Sets of cards beside each other. A set is written as "7♥ 7♠ 7♦". */
-const hand = (sets: string[]) =>
+const hand = (sets: string[], plain = false) =>
   html`<div class="hand">
-    ${sets.map((set) => html`<span class="set" role="img" aria-label="${set}">${set.split(' ').map(card)}</span>`)}
+    ${sets.map((set) => html`<span class="set" role="img" aria-label="${set}">${set.split(' ').map((name) => card(name, plain))}</span>`)}
   </div>`
 
 const THREES = ['7♥ 7♠ 7♦', 'Q♣ Q♥ Q♠', '4♦ 4♠ 4♥']
@@ -225,6 +255,9 @@ const examples: Partial<Record<SectionId, string[]>> = {
 
 /** One card for each row of the points. */
 const POINT_CARDS = ['9♠', 'J♥', 'Q♠', 'K♦', 'A♠', JOKER]
+
+/** Examples for the lingo. Here the 2 of clubs is not a joker. */
+const LINGO_CARDS = [[], ['9♦', '9♦'], [`2♥ ${JOKER} 2♠`, `A♣ ${JOKER} 3♣ 4♣`]]
 
 export function rulesPage(targetText: (round: number) => string) {
   const text = texts[language()]
@@ -247,7 +280,7 @@ export function rulesPage(targetText: (round: number) => string) {
     ['targets', text.targets],
     ...text.play.map((s): [string, string] => [s.id, s.title]),
     ['points', text.pointsTitle],
-    ['lappu-loppu', text.lappuLoppuTitle],
+    ['lingo', text.lingoTitle],
   ]
   return html`<div class="rules">
     <div class="card intro">${text.goal.map((p) => html`<p>${p}</p>`)}</div>
@@ -295,7 +328,17 @@ export function rulesPage(targetText: (round: number) => string) {
               )}
             </dl>`,
         )}
-        ${panel('lappu-loppu', text.lappuLoppuTitle, html`<p>${text.lappuLoppu}</p>`)}
+        ${panel(
+          'lingo',
+          text.lingoTitle,
+          html`<p>${text.lingoHelp}</p>
+            ${text.lingo.map(
+              ({ name, meaning }, i) =>
+                html`<h3>${name}</h3>
+                  <p>${meaning}</p>
+                  ${LINGO_CARDS[i]!.length ? hand(LINGO_CARDS[i]!, true) : ''}`,
+            )}`,
+        )}
       </div>
     </div>
   </div>`
