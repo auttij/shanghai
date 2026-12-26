@@ -33,7 +33,7 @@ The GitHub repository is public.
 |---|---|
 | `src/app.ts` | Routes, language choice, login check, protection of POST requests |
 | `src/db.ts` | All reads and writes, input checks, column migrations |
-| `src/views.ts` | Pages. Larger parts are in `records.ts`, `rules.ts`, `chart.ts` and `dots.ts` |
+| `src/views.ts` | Pages. Larger parts are in `records.ts`, `record-charts.ts`, `rules.ts`, `chart.ts` and `dots.ts` |
 | `src/stats.ts`, `ratings.ts`, `placing.ts` | Calculations from the raw scores |
 | `src/i18n.ts` | Text in both languages |
 

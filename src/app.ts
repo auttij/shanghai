@@ -13,6 +13,7 @@ import { InputError } from './db.ts'
 import { browserLanguage, inLanguage, isLanguage, t } from './i18n.ts'
 import { markToSave, placingStats } from './placing.ts'
 import { ratings } from './ratings.ts'
+import { recordCharts } from './record-charts.ts'
 import { recordSections } from './records.ts'
 import { rulesPage } from './rules.ts'
 import * as stats from './stats.ts'
@@ -146,7 +147,7 @@ export function createApp(db: DatabaseSync, passcodes: Passcodes = {}) {
     const top = pick('top', views.RECORD_TOPS)
     const games = store.loadGames(db)
     const sections = recordSections(games, min, top)
-    return page(c, t().records, views.recordsPage(sections, min, top))
+    return page(c, t().records, views.recordsPage(sections, recordCharts(games, min), min, top))
   })
   app.get('/games', (c) => page(c, t().games, views.gamesTable(store.loadGames(db).reverse())))
 

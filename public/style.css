@@ -53,12 +53,13 @@ dd { margin: 0; font-size: 1.5rem; font-weight: 700; }
 .steps { display: flex; gap: 0.5rem; }
 .steps > * { display: grid; place-items: center; width: 2.75rem; height: 2.75rem; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); font-size: 1.25rem; text-decoration: none; }
 .steps > span { opacity: 0.35; }
-/* A card has a heading, a text and a list. Cards on the same row share the heights of the three parts. */
+/* A card has a heading, a text and a list or chart. Cards on the same row share the heights of the three parts. */
 .records { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(18rem, 100%), 1fr)); gap: 0 1rem; padding: 1rem 1rem 0; }
 .records article { display: grid; grid-row: span 3; grid-template-rows: subgrid; grid-template-columns: minmax(0, 1fr); margin-bottom: 1rem; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 1rem; }
+.records .wide { grid-column: 1 / -1; }
 .records h3 { grid-row: 1; margin: 0; font-size: 1rem; }
 .records p { grid-row: 2; margin: 0; line-height: 1.3; }
-.records ol, .records .none { grid-row: 3; margin: 0.5rem 0 0; }
+.records ol, .records .chart, .records .none { grid-row: 3; margin: 0.5rem 0 0; }
 .records ol { list-style: none; max-height: 24rem; padding: 0; overflow-y: auto; scrollbar-width: thin; font-variant-numeric: tabular-nums; }
 /* A shadow shows that there is more to scroll. The first two layers move with the list and cover it at the ends. */
 .records ol {
@@ -141,6 +142,21 @@ details { margin-top: 1.5rem; }
 .compare { display: flex; flex-wrap: wrap; align-items: end; gap: 0.75rem; max-width: none; }
 .compare label { display: grid; font-size: 0.85rem; color: var(--muted); }
 select { font: inherit; color: var(--text); padding: 0.45rem 0.6rem; border: 1px solid var(--muted); border-radius: 6px; background: var(--surface); }
+.records .plot { min-width: 0; }
+.records .tip { max-width: 100%; white-space: normal; }
+.bar { fill: var(--series); }
+.mark { stroke: var(--series); stroke-width: 3; stroke-linecap: round; }
+.chart .note { font-size: 11px; }
+.chart .hit[data-tip] { fill: transparent; }
+.form { list-style: none; display: grid; gap: 0.35rem; margin: 0; padding: 0; }
+.form li { display: grid; gap: 0.5rem; grid-template-columns: 6rem 1fr 2.75rem; align-items: center; }
+@media (max-width: 52rem) {
+  .form li { grid-template-columns: 4.5rem 1fr 2.5rem; }
+}
+.who { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.count { color: var(--muted); font-size: 0.85rem; text-align: right; font-variant-numeric: tabular-nums; }
+.cells { display: grid; grid-template-columns: repeat(30, minmax(0, 1fr)); gap: 2px; }
+.cells i { height: 1.25rem; border-radius: 3px; background: var(--series, transparent); }
 .key.round { width: 0.6rem; height: 0.6rem; border-radius: 50%; }
 .chart circle[data-tip] { fill: var(--series); }
 .chart circle.active { stroke: var(--text); stroke-width: 2; }

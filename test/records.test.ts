@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { Game } from '../src/db.ts'
+import { recordCharts } from '../src/record-charts.ts'
 import { recordSections } from '../src/records.ts'
 
 const IDS: Record<string, number> = { Ann: 1, Bob: 2, Cy: 3 }
@@ -85,4 +86,23 @@ test('all players who share the first rank are leaders, also if the list is cut'
   const streaks = recordSections(games, 1, 1).find((s) => s.id === 'streaks')!.lists[0]!
   assert.equal(streaks.entries.length, 1)
   assert.deepEqual(streaks.leaders, ['Ann', 'Bob'])
+})
+
+const chartText = (id: string, from = games, min = 1) => (recordCharts(from, min)[id] ?? []).join('')
+
+test('charts count the same facts as the lists', () => {
+  assert.match(chartText('margins'), /Game 1: Ann was 50 points behind after round 1, and won/)
+  assert.match(chartText('margins'), /0 to 9 points: 1 game;/)
+  assert.match(chartText('totals'), /50: Ann, game 1; 30: Ann, game 2; 0: Bob, game 3/)
+  assert.match(chartText('streaks'), /Bob: 2 wins in the latest 3 games/)
+  assert.match(chartText('round-wins'), /7 rounds won: won the game 1 of 1 times/)
+})
+
+test('charts work without games or players, and escape names', () => {
+  assert.deepEqual(recordCharts([], 1), {})
+  assert.match(chartText('streaks', games, 20), /No results/)
+  for (const id of Object.keys(recordCharts(games, 20))) assert.doesNotMatch(chartText(id, games, 20), /NaN|Infinity/, id)
+  for (const id of Object.keys(recordCharts(games, 1))) assert.doesNotMatch(chartText(id), /NaN|Infinity/, id)
+  const evil = games.map((g) => ({ ...g, players: g.players.map((p) => ({ ...p, name: `<b>"${p.name}` })) }))
+  for (const id of Object.keys(recordCharts(evil, 1))) assert.doesNotMatch(chartText(id, evil), /<b>/, id)
 })

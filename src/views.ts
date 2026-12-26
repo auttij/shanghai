@@ -681,7 +681,7 @@ const recordList = (list: RecordList) =>
       : html`<p class="none">${t().noResults}</p>`}
   </article>`
 
-export function recordsPage(sections: RecordSection[], min: number, top: number) {
+export function recordsPage(sections: RecordSection[], charts: Record<string, Html[]>, min: number, top: number) {
   const choices = (values: number[], current: number, link: (n: number) => string) =>
     values.map((n) => html`<a href="${link(n)}" ${n === current ? html`aria-current="true"` : ''}>${n}</a> `)
   /** The arrows to the section before and after. Only narrow screens show them. */
@@ -710,7 +710,7 @@ export function recordsPage(sections: RecordSection[], min: number, top: number)
                   ${step(sections[i - 1], t().previousSection, '↑')} ${step(sections[i + 1], t().nextSection, '↓')}
                 </div>
               </header>
-              <div class="records">${section.lists.map(recordList)}</div>
+              <div class="records">${charts[section.id] ?? ''} ${section.lists.map(recordList)}</div>
             </section>`,
         )}
       </div>

@@ -126,3 +126,26 @@ for (const figure of document.querySelectorAll('[data-dots]')) {
     if (active && active === before) location.href = `/games/${active.element.dataset.tip.split('|')[2]}`
   })
 }
+
+// Charts of the Records page: each part of a chart has its own text.
+for (const figure of document.querySelectorAll('[data-tips]')) {
+  const plot = figure.querySelector('.plot')
+  const tip = figure.querySelector('.tip')
+  if (!tip) continue
+  const show = (event) => {
+    const part = event.target.closest('[data-tip]')
+    tip.hidden = !part
+    if (!part) return
+    tip.textContent = part.dataset.tip
+    const box = part.getBoundingClientRect()
+    const area = plot.getBoundingClientRect()
+    placeTip(tip, plot, box.left + box.width / 2 - area.left)
+    // Beside a low part, the tooltip follows it. In a column, it stays at the top.
+    tip.style.top = `${box.height < area.height / 2 ? Math.max(0, box.top - area.top - tip.offsetHeight - 6) : 0}px`
+  }
+  plot.addEventListener('pointermove', show)
+  plot.addEventListener('pointerdown', show)
+  plot.addEventListener('pointerleave', (event) => {
+    if (event.pointerType === 'mouse') tip.hidden = true
+  })
+}
