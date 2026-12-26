@@ -150,15 +150,16 @@ export function createApp(db: DatabaseSync, passcode?: string) {
 
   app.post('/games', async (c) => {
     const form = await c.req.formData()
-    const chosen = form.getAll('player').map(String)
-    const added = String(form.get('added') ?? '')
+    const names = form.getAll('name').map(String)
+    const seats = form.getAll('seat').map((player, i) => ({ player: String(player), name: names[i] ?? '' }))
     const date = String(form.get('date') ?? '')
     try {
-      const number = store.createGame(db, [...chosen, ...added.split(',')], date || null)
+      const order = seats.map((seat) => seat.player || seat.name)
+      const number = store.createGame(db, order, date || null)
       return c.redirect(`/games/${number}`, 303)
     } catch (error) {
       if (!(error instanceof InputError)) throw error
-      return page(c, t().newGame, views.newGamePage(store.listPlayers(db), date, error.message, chosen, added), 400)
+      return page(c, t().newGame, views.newGamePage(store.listPlayers(db), date, error.message, seats), 400)
     }
   })
 

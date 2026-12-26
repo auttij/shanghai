@@ -1,7 +1,7 @@
 import { html } from 'hono/html'
 import { ratingChart } from './chart.ts'
 import type { Game } from './db.ts'
-import { activePlayers, ROUNDS, TARGETS } from './db.ts'
+import { activePlayers, MAX_PLAYERS, MIN_PLAYERS, ROUNDS, TARGETS } from './db.ts'
 import { scoreDots } from './dots.ts'
 import { flags } from './flags.ts'
 import type { Language } from './i18n.ts'
@@ -474,29 +474,37 @@ export function gamePage(game: Game, canEdit: boolean, editRound: number | null,
   `
 }
 
-export function newGamePage(
-  players: { id: number; name: string }[],
-  date: string,
-  error?: string,
-  chosen: string[] = [],
-  added = '',
-) {
+/** What was entered for one seat: an existing player, or the name of a new one. */
+export type Seat = { player: string; name: string }
+
+/** `players` must be sorted by games played. public/entry.js hides players who already have a seat. */
+export function newGamePage(players: { name: string }[], date: string, error?: string, seats: Seat[] = []) {
   return html`
     ${error ? html`<p class="error" role="alert">${error}</p>` : ''}
-    <form method="post" action="/games">
-      <fieldset>
-        <legend>${t().players}</legend>
-        <div class="choices">
-          ${players.map(
-            (p) =>
-              html`<label
-                ><input type="checkbox" name="player" value="${p.name}" ${chosen.includes(p.name) ? 'checked' : ''} />
-                ${p.name}</label
-              >`,
-          )}
-        </div>
-      </fieldset>
-      <label>${t().newPlayers} <input name="added" value="${added}" autocomplete="off" /></label>
+    <form method="post" action="/games" data-min-seats="${MIN_PLAYERS}">
+      <p>${t().seatsHelp(MIN_PLAYERS, MAX_PLAYERS)}</p>
+      <ol class="seats">
+        ${Array.from({ length: MAX_PLAYERS }, (_, i) => {
+          const { player = '', name = '' } = seats[i] ?? {}
+          return html`<li>
+            <label for="seat${i}">${t().seat(i + 1)}</label>
+            <select id="seat${i}" name="seat">
+              <option value="">${t().newPlayer}</option>
+              ${players.map(
+                (p) => html`<option value="${p.name}" ${p.name === player ? 'selected' : ''}>${p.name}</option>`,
+              )}
+            </select>
+            <input
+              name="name"
+              value="${name}"
+              placeholder="${t().name}"
+              aria-label="${t().newPlayerName(i + 1)}"
+              maxlength="40"
+              autocomplete="off"
+            />
+          </li>`
+        })}
+      </ol>
       <label>${t().date} <input type="date" name="date" value="${date}" required /></label>
       <button>${t().startGame}</button>
     </form>

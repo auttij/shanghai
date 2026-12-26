@@ -7,6 +7,9 @@ import { t } from './i18n.ts'
 export const TARGETS = ['33', '3S', 'SS', '333', '33S', '3SS', 'SSS'] as const
 export const ROUNDS = TARGETS.length
 
+export const MIN_PLAYERS = 3
+export const MAX_PLAYERS = 5
+
 export type Status = 'in_progress' | 'finished' | 'abandoned'
 
 export type GamePlayer = {
@@ -59,11 +62,14 @@ export function transaction<T>(db: DatabaseSync, work: () => T): T {
   }
 }
 
+/** Most games first. Abandoned games do not count. */
 export function listPlayers(db: DatabaseSync): { id: number; name: string; games: number }[] {
   return db
     .prepare(
-      `SELECT p.id, p.name, count(gp.game_id) AS games
-       FROM players p LEFT JOIN game_players gp ON gp.player_id = p.id
+      `SELECT p.id, p.name, count(g.id) AS games
+       FROM players p
+       LEFT JOIN game_players gp ON gp.player_id = p.id
+       LEFT JOIN games g ON g.id = gp.game_id AND g.status <> 'abandoned'
        GROUP BY p.id ORDER BY games DESC, p.name`,
     )
     .all() as unknown as { id: number; name: string; games: number }[]
@@ -138,12 +144,14 @@ export function getGame(db: DatabaseSync, number: number): Game | undefined {
   return loadGames(db).find((game) => game.number === number)
 }
 
+/** `names` is in seat order. Names that do not exist yet become new players. Empty names are ignored. */
 export function createGame(db: DatabaseSync, names: string[], playedOn: string | null): number {
   const clean = names.map((name) => name.trim()).filter(Boolean)
   if (new Set(clean.map((name) => name.toLowerCase())).size !== clean.length) {
     throw new InputError(t().errors.twice)
   }
-  if (clean.length < 2) throw new InputError(t().errors.tooFew)
+  if (clean.length < MIN_PLAYERS) throw new InputError(t().errors.tooFew(MIN_PLAYERS))
+  if (clean.length > MAX_PLAYERS) throw new InputError(t().errors.tooMany(MAX_PLAYERS))
   if (clean.some((name) => name.length > 40)) throw new InputError(t().errors.longName)
   checkDate(playedOn)
 

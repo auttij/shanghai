@@ -24,3 +24,31 @@ for (const form of document.querySelectorAll('[data-placed-limit]')) {
     suggest()
   }
 }
+
+// New game: a player who has a seat is not in the other lists, and the optional seats
+// appear when the seats before them are filled. Without this file, all seats are shown.
+for (const form of document.querySelectorAll('[data-min-seats]')) {
+  const min = Number(form.dataset.minSeats)
+  const seats = [...form.querySelectorAll('.seats li')].map((row) => {
+    const select = row.querySelector('select')
+    return { row, select, input: row.querySelector('input'), options: [...select.options] }
+  })
+  const filled = (seat) => Boolean(seat.select.value || seat.input.value.trim())
+
+  const update = () => {
+    const taken = new Set(seats.map((seat) => seat.select.value).filter(Boolean))
+    seats.forEach((seat, i) => {
+      // Options are removed, because Safari does not hide them.
+      const { value } = seat.select
+      seat.select.replaceChildren(...seat.options.filter((o) => o.value === value || !taken.has(o.value)))
+      seat.select.value = value
+      seat.input.hidden = Boolean(value)
+      seat.input.required = i < min && !value
+      seat.row.hidden = i >= min && !filled(seat) && !seats.slice(0, i).every(filled)
+    })
+  }
+  form.addEventListener('input', update)
+  // The browser can restore old choices after the page has loaded.
+  addEventListener('pageshow', update)
+  update()
+}

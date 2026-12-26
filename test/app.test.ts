@@ -7,6 +7,12 @@ import { createApp } from '../src/app.ts'
 import { createGame, getGame, openDb } from '../src/db.ts'
 import { playerStats, winners } from '../src/stats.ts'
 
+/** The new game form, with a new player in each seat. */
+const seats = (...names: string[]): [string, string][] => [
+  ['date', '2026-12-26'],
+  ...names.flatMap((name): [string, string][] => [['seat', ''], ['name', name]]),
+]
+
 function setup() {
   const db = openDb(':memory:')
   const app = createApp(db, 'secret')
@@ -36,11 +42,11 @@ test('visitors can read, but not edit', async () => {
   const { db, post, get, login } = setup()
   for (const path of ['/', '/games', '/rounds', '/records', '/ratings', '/rounds?round=x', '/login']) assert.equal((await get(path)).status, 200, path)
   assert.equal((await get('/games/99')).status, 404)
-  assert.equal((await post('/games', { added: 'Ann,Bob' })).headers.get('location'), '/login')
+  assert.equal((await post('/games', seats('Ann', 'Bob', 'Cy'))).headers.get('location'), '/login')
   assert.equal((await post('/login', { passcode: 'wrong' })).status, 401)
   assert.equal(getGame(db, 1), undefined)
   await login()
-  assert.equal((await post('/games', { added: 'Ann,Bob' }, 'https://evil.test')).status, 403)
+  assert.equal((await post('/games', seats('Ann', 'Bob', 'Cy'), 'https://evil.test')).status, 403)
   assert.equal(getGame(db, 1), undefined)
 })
 
@@ -52,8 +58,8 @@ test('browsers send the real origin with forms', async () => {
 test('a full game, with a player who leaves early and a tie', async () => {
   const { db, post, get, login } = setup()
   await login()
-  assert.equal((await post('/games', { added: 'Ann, ann', date: '2026-12-26' })).status, 400)
-  assert.equal((await post('/games', { added: 'Ann, Bob , <b>Cy</b>', date: '2026-12-26' })).status, 303)
+  assert.equal((await post('/games', seats('Ann', 'ann', 'Bob'))).status, 400)
+  assert.equal((await post('/games', seats('Ann', 'Bob ', '<b>Cy</b>'))).status, 303)
   const [ann, bob, cy] = getGame(db, 1)!.players.map((p) => p.id)
   const round = (n: number, a: number, b: number, c?: number) =>
     post(`/games/1/rounds/${n}`, { [`p${ann}`]: `${a}`, [`p${bob}`]: `${b}`, ...(c === undefined ? {} : { [`p${cy}`]: `${c}` }) })
@@ -90,7 +96,7 @@ test('a full game, with a player who leaves early and a tie', async () => {
 test('placed marks are saved with the round, and can be changed', async () => {
   const { db, post, get, login } = setup()
   await login()
-  await post('/games', { added: 'Ann, Bob, Cy', date: '2026-12-26' })
+  await post('/games', seats('Ann', 'Bob', 'Cy'))
   const [ann, bob, cy] = getGame(db, 1)!.players.map((p) => p.id)
   const save = (bobPoints: string, placed: (number | undefined)[]) =>
     post('/games/1/rounds/1', [
@@ -124,14 +130,40 @@ test('an old database gets the new column', () => {
   const dir = mkdtempSync(join(tmpdir(), 'shanghai-'))
   try {
     const old = openDb(join(dir, 'old.db'))
-    createGame(old, ['Ann', 'Bob'], null)
+    createGame(old, ['Ann', 'Bob', 'Cy'], null)
     old.exec('ALTER TABLE scores DROP COLUMN placed')
-    old.exec('INSERT INTO scores (game_id, player_id, round, points) VALUES (1, 1, 1, 0), (1, 2, 1, 48)')
+    old.exec('INSERT INTO scores (game_id, player_id, round, points) VALUES (1, 1, 1, 0), (1, 2, 1, 48), (1, 3, 1, 90)')
     old.close()
     const db = openDb(join(dir, 'old.db'))
-    assert.deepEqual(getGame(db, 1)!.players.map((p) => [p.scores[0], p.placed[0]]), [[0, null], [48, null]])
+    assert.deepEqual(getGame(db, 1)!.players.map((p) => [p.scores[0], p.placed[0]]), [[0, null], [48, null], [90, null]])
     db.close()
   } finally {
     rmSync(dir, { recursive: true })
   }
+})
+
+test('a new game keeps the seat order, and mixes old and new players', async () => {
+  const { db, post, get, login } = setup()
+  await login()
+  await post('/games', seats('Ann', 'Bob', 'Cy'))
+  await post('/games', seats('Bob', 'Dee', 'Eve'))
+  const list = (await get('/games/new')).text.match(/<select id="seat0"[^]*?<\/select>/)![0]
+  assert.deepEqual([...list.matchAll(/value="(\w+)"/g)].map((m) => m[1]), ['Bob', 'Ann', 'Cy', 'Dee', 'Eve'])
+
+  // Seat 2 is empty, seat 3 is a new player, and a name beside a chosen player is ignored.
+  const form = (...rows: [string, string][]): [string, string][] => [
+    ['date', '2026-12-26'],
+    ...rows.flatMap(([seat, name]): [string, string][] => [['seat', seat], ['name', name]]),
+  ]
+  assert.equal((await post('/games', form(['Cy', 'x'], ['', ''], ['', 'Zed'], ['Ann', '']))).status, 303)
+  assert.deepEqual(getGame(db, 3)!.players.map((p) => p.name), ['Cy', 'Zed', 'Ann'])
+
+  const few = await post('/games', form(['Cy', ''], ['', 'New <name>']))
+  assert.equal(few.status, 400)
+  const page = await few.text()
+  assert.match(page, /at least 3 players/)
+  assert.match(page, /value="Cy" selected/)
+  assert.match(page, /value="New &lt;name&gt;"/)
+  assert.equal((await post('/games', seats('A', 'B', 'C', 'D', 'E', 'F'))).status, 400)
+  assert.equal(getGame(db, 4), undefined)
 })

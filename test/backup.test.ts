@@ -10,7 +10,7 @@ test('one backup per day, the newest 60 are kept, and a backup can be opened', a
   const dir = mkdtempSync(join(tmpdir(), 'shanghai-'))
   try {
     const db = openDb(':memory:')
-    createGame(db, ['Ann', 'Bob'], null)
+    createGame(db, ['Ann', 'Bob', 'Cy'], null)
     const day = (n: number) => new Date(Date.UTC(2026, 0, n, 12))
     for (let n = 1; n <= 62; n++) assert.ok(await backUp(db, dir, day(n)))
     assert.equal(await backUp(db, dir, day(62)), null)

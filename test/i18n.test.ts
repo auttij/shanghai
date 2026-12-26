@@ -15,7 +15,7 @@ function setup() {
       if (game === 5 && round === 6) toggleLeft(db, getGame(db, game)!, ids[2]!)
     }
   }
-  createGame(db, ['Xaa', 'Xbb'], null)
+  createGame(db, ['Xaa', 'Xbb', 'Xcc'], null)
   return createApp(db, 'secret')
 }
 
@@ -78,7 +78,7 @@ test('errors use the language, and the language link leads back to the game', as
     })
   assert.match(await (await post('/login', { passcode: 'no' })).text(), /Väärä tunnussana/)
   const cookie = (await post('/login', { passcode: 'secret' })).headers.get('set-cookie')!.split(';')[0]
-  const page = await (await post('/games/7/rounds/1', { p1: '5', p2: '6' }, cookie)).text()
+  const page = await (await post('/games/7/rounds/1', { p1: '5', p2: '6', p3: '7' }, cookie)).text()
   assert.match(page, /Täsmälleen yhdellä/)
   assert.match(page, /href="\/games\/7\?lang=en"/)
 })

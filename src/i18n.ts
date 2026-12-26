@@ -106,7 +106,12 @@ const en = {
   isBack: (name: string) => `${name} is back`,
   confirmAbandon: 'Stop this game. It will not count in statistics.',
   abandon: 'Abandon game',
-  newPlayers: 'New players, separated by commas',
+  seat: (n: number) => `Seat ${n}`,
+  newPlayer: 'New player',
+  newPlayerName: (seat: number) => `Name of the new player in seat ${seat}`,
+  name: 'Name',
+  seatsHelp: (min: number, max: number) =>
+    `${min} to ${max} players, in seat order. For somebody who has not played before, keep “New player” and write the name.`,
   startGame: 'Start game',
 
   // Rounds page
@@ -180,7 +185,8 @@ const en = {
 
   errors: {
     twice: 'The same player is listed twice.',
-    tooFew: 'Choose at least two players.',
+    tooFew: (min: number) => `Choose at least ${min} players.`,
+    tooMany: (max: number) => `A game can have at most ${max} players.`,
     longName: 'A name can have at most 40 characters.',
     abandoned: 'This game was abandoned.',
     order: 'Enter the rounds in order.',
@@ -297,7 +303,12 @@ const fi: Strings = {
   isBack: (name) => `${name} palasi`,
   confirmAbandon: 'Lopeta tämä peli. Sitä ei lasketa tilastoihin.',
   abandon: 'Keskeytä peli',
-  newPlayers: 'Uudet pelaajat pilkuilla erotettuna',
+  seat: (n) => `Paikka ${n}`,
+  newPlayer: 'Uusi pelaaja',
+  newPlayerName: (seat) => `Uuden pelaajan nimi, paikka ${seat}`,
+  name: 'Nimi',
+  seatsHelp: (min, max) =>
+    `${min}-${max} pelaajaa istumajärjestyksessä. Jos joku ei ole pelannut aiemmin, jätä valinnaksi ”Uusi pelaaja” ja kirjoita nimi.`,
   startGame: 'Aloita peli',
 
   allScores: (n, target) => `Kierroksen ${n} kaikki pisteet: ${target}`,
@@ -367,7 +378,8 @@ const fi: Strings = {
 
   errors: {
     twice: 'Sama pelaaja on listalla kahdesti.',
-    tooFew: 'Valitse vähintään kaksi pelaajaa.',
+    tooFew: (min) => `Valitse vähintään ${min} pelaajaa.`,
+    tooMany: (max) => `Pelissä voi olla enintään ${max} pelaajaa.`,
     longName: 'Nimessä voi olla enintään 40 merkkiä.',
     abandoned: 'Tämä peli on keskeytetty.',
     order: 'Syötä kierrokset järjestyksessä.',
