@@ -379,11 +379,11 @@ test('the page of a player shows places, opponents and wins by number of players
 test('the players page has medals for the chosen order, latest places and the newest game', async () => {
   const { get, post } = await counted()
   const rows = async (path: string) =>
-    [...(await get(path)).text.matchAll(/<th scope="row" class="(medal-\d)?">\s*<span class="place">(\d+)\.<\/span> <a[^>]*>(\w+)/g)].map(
+    [...(await get(path)).text.matchAll(/<th scope="row" class="(medal-\d)?">\s*<span class="place">(\d*)\.?<\/span> <a[^>]*>(\w+)/g)].map(
       (m) => [m[3], m[2], m[1]],
     )
   // Ann, Bob and Cy have played three games each. Dee has played two, and Eve one.
-  assert.deepEqual(await rows('/?min=1'), [
+  assert.deepEqual(await rows('/?min=1&sort=games'), [
     ['Ann', '1', 'medal-1'],
     ['Bob', '1', 'medal-1'],
     ['Cy', '1', 'medal-1'],
@@ -391,8 +391,10 @@ test('the players page has medals for the chosen order, latest places and the ne
     ['Eve', '5', undefined],
   ])
   assert.deepEqual((await rows('/?min=1&sort=average')).map(([name, place]) => `${place} ${name}`), ['1 Ann', '2 Bob', '3 Cy', '4 Dee', '5 Eve'])
-  // Eve has only one game, and one game has no deviation.
-  assert.deepEqual((await rows('/?min=1&sort=deviation')).at(-1), ['Eve', '5', undefined])
+  // The first order is by rating. Nobody has enough games for a certain rating, so nobody has a place.
+  assert.ok((await rows('/?min=1')).every(([, place, medal]) => place === '' && !medal))
+  assert.equal((await rows('/')).length, 0, 'at least five games')
+  assert.equal((await rows('/?min=1&sort=deviation')).length, 5, 'an old link still works')
 
   const { text } = await get('/?min=1')
   assert.match(text, /title="Game 3: place 5, 140 points"/)

@@ -9,6 +9,8 @@ import type { Language } from './i18n.ts'
 import { language, languageNames, t } from './i18n.ts'
 import type { PlacingStats } from './placing.ts'
 import { estimatePlaced, hasPlaced, lappuLoppu, PLACED_MAX } from './placing.ts'
+import type { RankedPlayer, Sort } from './ranking.ts'
+import { SORTS } from './ranking.ts'
 import type { PlayerRating } from './ratings.ts'
 import { CERTAIN_GAMES, START } from './ratings.ts'
 import { gameRace, seatSlots } from './record-charts.ts'
@@ -94,20 +96,6 @@ export function layout(title: string, canEdit: boolean, body: Html | Html[], url
     </html>`
 }
 
-export const SORTS = {
-  games: (s: PlayerStats) => -s.games,
-  wins: (s: PlayerStats) => -s.wins,
-  winRate: (s: PlayerStats) => -(s.winRate ?? -1),
-  average: (s: PlayerStats) => s.average ?? Infinity,
-  deviation: (s: PlayerStats) => s.deviation ?? Infinity,
-  best: (s: PlayerStats) => s.best ?? Infinity,
-  worst: (s: PlayerStats) => -(s.worst ?? -1),
-  roundWins: (s: PlayerStats) => -s.roundWins,
-  roundWinRate: (s: PlayerStats) => -s.roundWinRate,
-  worstRound: (s: PlayerStats) => -s.worstRound,
-}
-export type Sort = keyof typeof SORTS
-
 /** The numbers of players that visitors can choose. The same as the limits for new games. */
 export const PLAYER_COUNTS = Array.from({ length: MAX_PLAYERS - MIN_PLAYERS + 1 }, (_, i) => MIN_PLAYERS + i)
 
@@ -154,8 +142,8 @@ export const placeSquares = (results: Result[], title = false) =>
     >`
   })
 
-/** The sorts where the first player is the best one. The best number of these columns is highlighted. */
-const GOOD_SORTS: Sort[] = ['wins', 'winRate', 'average', 'best', 'roundWins', 'roundWinRate']
+export const PLAYER_MINS = [1, 3, 5, 10]
+export const DEFAULT_MIN = 5
 const LATEST_PLACES = 5
 
 /** The newest game, with its results. */
@@ -168,22 +156,25 @@ function newestGame(games: Game[]) {
   </div>`
 }
 
-/** `games` are the chosen games. `stats` are the players to show, in order. */
-export function playersPage(stats: PlayerStats[], sort: Sort, min: number, games: Game[], count: CountChoice) {
-  const value = SORTS[sort]
-  const cells: Record<Sort, (s: PlayerStats) => string | number> = {
-    games: (s) => s.games,
-    wins: (s) => s.wins,
-    winRate: (s) => percent(s.winRate),
-    average: (s) => num(s.average),
-    deviation: (s) => num(s.deviation),
-    best: (s) => num(s.best),
-    worst: (s) => num(s.worst),
-    roundWins: (s) => s.roundWins,
-    roundWinRate: (s) => percent(s.roundWinRate),
-    worstRound: (s) => s.worstRound,
+/** `games` are the chosen games. */
+export function playersPage(players: RankedPlayer[], sort: Sort, min: number, games: Game[], count: CountChoice) {
+  const cells: Record<Sort, (p: RankedPlayer) => string | number> = {
+    rating: (p) => ratingText(p.rating),
+    games: (p) => p.stats.games,
+    wins: (p) => p.stats.wins,
+    winRate: (p) => percent(p.stats.winRate),
+    fairWinRate: (p) => timesChance(p.rating),
+    average: (p) => num(p.stats.average),
+    best: (p) => num(p.stats.best),
+    roundWinRate: (p) => percent(p.stats.roundWinRate),
+    placed: (p) => percent(p.placing.rate),
+    lappuLoppu: (p) => p.placing.lappuLoppu,
   }
-  const best = new Map(GOOD_SORTS.map((key) => [key, Math.min(...stats.map(SORTS[key]))]))
+  const columns = Object.keys(SORTS) as Sort[]
+  // The best number of each column is highlighted. Many games are not a good result, so that column has none.
+  const best = new Map<Sort, number>(
+    columns.filter((key) => key !== 'games').map((key) => [key, Math.min(...players.map(SORTS[key]))]),
+  )
   const query = count.current === null ? '' : `?players=${count.current}`
   return html`
     ${countFilter(count, '/', `sort=${sort}&min=${min}`)}
@@ -191,7 +182,7 @@ export function playersPage(stats: PlayerStats[], sort: Sort, min: number, games
     <p>${t().finishedGames(finished(games).length)}</p>
     <p class="filters">
       ${t().minGamesBefore}
-      ${[1, 3, 5, 10].map(
+      ${PLAYER_MINS.map(
         (n) =>
           html`<a href="/?sort=${sort}&min=${n}${keepCount(count)}" ${n === min ? html`aria-current="true"` : ''}>${n}</a> `,
       )}
@@ -203,7 +194,7 @@ export function playersPage(stats: PlayerStats[], sort: Sort, min: number, games
           <tr>
             <th scope="col">${t().player}</th>
             <th scope="col">${t().latestPlaces}</th>
-            ${(Object.keys(SORTS) as Sort[]).map(
+            ${columns.map(
               (key) =>
                 html`<th scope="col" ${key === sort ? html`aria-sort="other"` : ''}>
                   <a href="/?sort=${key}&min=${min}${keepCount(count)}">${t().sorts[key]}</a>
@@ -212,19 +203,19 @@ export function playersPage(stats: PlayerStats[], sort: Sort, min: number, games
           </tr>
         </thead>
         <tbody>
-          ${stats.map((s) => {
-            // Equal numbers share a place.
-            const place = stats.filter((other) => value(other) < value(s)).length + 1
-            const medal = place <= 3 && Number.isFinite(value(s)) ? `medal-${place}` : ''
+          ${players.map((p) => {
+            const { id, name } = p.stats
+            const medal = p.place && p.place <= 3 ? `medal-${p.place}` : ''
             return html`<tr>
               <th scope="row" class="${medal}">
-                <span class="place">${place}.</span> <a href="/players/${s.id}${query}">${s.name}</a>
+                <span class="place">${p.place ? `${p.place}.` : ''}</span> <a href="/players/${id}${query}">${name}</a>
               </th>
-              <td><span class="latest">${placeSquares(playerResults(games, s.id).slice(-LATEST_PLACES), true)}</span></td>
-              ${(Object.keys(SORTS) as Sort[]).map((key) => {
-                const leads = best.get(key) === SORTS[key](s)
+              <td><span class="latest">${placeSquares(playerResults(games, id).slice(-LATEST_PLACES), true)}</span></td>
+              ${columns.map((key) => {
+                const value = SORTS[key](p)
+                const leads = Number.isFinite(value) && best.get(key) === value
                 return html`<td class="${key === sort ? medal : ''}">
-                  <span class="${leads ? 'leads' : ''}">${cells[key](s)}</span>
+                  <span class="${leads ? 'leads' : ''}">${cells[key](p)}</span>
                 </td>`
               })}
             </tr>`
@@ -232,7 +223,9 @@ export function playersPage(stats: PlayerStats[], sort: Sort, min: number, games
         </tbody>
       </table>
     </div>
-    <p><small>${t().rankingHelp(LATEST_PLACES)}</small></p>
+    <p>
+      <small>${t().rankingHelp(LATEST_PLACES, CERTAIN_GAMES)} <a href="/ratings#how">${t().rankingMore}</a></small>
+    </p>
   `
 }
 
@@ -299,7 +292,7 @@ export function ratingsPage(all: PlayerRating[], shown: PlayerRating[], count: C
         </tbody>
       </table>
     </div>
-    <h2>${t().howItWorks}</h2>
+    <h2 id="how">${t().howItWorks}</h2>
     <p>
       <strong>${t().rating}:</strong> ${t().ratingHelp(START, CERTAIN_GAMES)}
     </p>

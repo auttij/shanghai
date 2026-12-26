@@ -53,21 +53,22 @@ const en = {
   newestGame: 'Newest game',
   gameNow: 'Game in progress',
   latestPlaces: 'Latest',
-  rankingHelp: (games: number) =>
-    `“Latest” shows the places in up to ${games} latest games, the newest last. Click a heading to change the order. The green numbers are the best of these players.`,
+  rankingHelp: (games: number, certain: number) =>
+    `“Latest” shows the places in up to ${games} latest games, the newest last. Click a heading to change the order. The green numbers are the best of these players. A rating with a question mark is uncertain, because it comes from fewer than ${certain} games. It has no place.`,
+  rankingMore: 'How the rating and the fair win rate work',
   minGamesBefore: 'Show players with at least',
   minGamesAfter: 'games',
   sorts: {
+    rating: 'Rating',
     games: 'Games',
     wins: 'Wins',
     winRate: 'Win %',
+    fairWinRate: 'Fair win rate',
     average: 'Average',
-    deviation: 'Std. dev.',
     best: 'Best',
-    worst: 'Worst',
-    roundWins: 'Round wins',
     roundWinRate: 'Round win %',
-    worstRound: 'Worst round',
+    placed: 'Cards placed',
+    lappuLoppu: 'Lappu & Loppu',
   },
 
   // Player page
@@ -361,21 +362,22 @@ const fi: Strings = {
   newestGame: 'Uusin peli',
   gameNow: 'Peli kesken',
   latestPlaces: 'Viimeksi',
-  rankingHelp: (games) =>
-    `”Viimeksi” näyttää sijat enintään ${games} viimeisimmässä pelissä, uusin viimeisenä. Vaihda järjestystä otsikosta. Vihreät luvut ovat näiden pelaajien parhaat.`,
+  rankingHelp: (games, certain) =>
+    `”Viimeksi” näyttää sijat enintään ${games} viimeisimmässä pelissä, uusin viimeisenä. Vaihda järjestystä otsikosta. Vihreät luvut ovat näiden pelaajien parhaat. Kysymysmerkki tarkoittaa, että vahvuusluku on epävarma, koska pelejä on alle ${certain}. Silloin sillä ei ole sijaa.`,
+  rankingMore: 'Näin vahvuusluku ja voittokerroin (Kerroin) toimivat',
   minGamesBefore: 'Näytä pelaajat, joilla on vähintään',
   minGamesAfter: 'peliä',
   sorts: {
+    rating: 'Vahvuusluku',
     games: 'Pelit',
     wins: 'Voitot',
     winRate: 'Voitto-%',
+    fairWinRate: 'Kerroin',
     average: 'Keskiarvo',
-    deviation: 'Hajonta',
     best: 'Paras',
-    worst: 'Huonoin',
-    roundWins: 'Kierrosvoitot',
     roundWinRate: 'Kierros-%',
-    worstRound: 'Huonoin kierros',
+    placed: 'Pöydätyt',
+    lappuLoppu: 'Lappu & Loppu',
   },
 
   bestGame: 'Paras peli',
