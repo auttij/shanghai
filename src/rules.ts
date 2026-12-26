@@ -1,21 +1,23 @@
 import { html } from 'hono/html'
 import { MAX_PLAYERS, MIN_PLAYERS, TARGETS } from './db.ts'
 import type { Language } from './i18n.ts'
-import { language } from './i18n.ts'
+import { language, t } from './i18n.ts'
 
 const cardsNeeded = (target: string) => [...target].reduce((sum, set) => sum + (set === '3' ? 3 : 4), 0)
 /** 11 cards, but 13 in the last round. */
 const handSize = (round: number) => (round === TARGETS.length ? 13 : 11)
 
-type Section = { title: string; items: string[] }
+type SectionId = 'sets' | 'dealing' | 'turn' | 'hai' | 'placing' | 'lappu' | 'ending'
+/** The first `steps` items are numbered, because they happen in that order. */
+type Section = { id: SectionId; title: string; items: string[]; steps?: number }
 type Text = {
   goal: string[]
   targets: string
   targetHeads: [string, string, string, string]
+  targetsHelp: string
   play: Section[]
   pointsTitle: string
   points: string
-  cardHeads: [string, string]
   cards: [string, string][]
   lappuLoppuTitle: string
   lappuLoppu: string
@@ -29,8 +31,10 @@ const texts: Record<Language, Text> = {
     ],
     targets: 'Targets',
     targetHeads: ['Round', 'Target', 'Cards needed', 'Cards dealt'],
+    targetsHelp: 'The cards are examples. Any sets of the right kind are fine.',
     play: [
       {
+        id: 'sets',
         title: 'Sets, aces and jokers',
         items: [
           'Three of a kind is at least three cards of the same rank. Four or five of a kind is also fine.',
@@ -40,6 +44,7 @@ const texts: Record<Language, Text> = {
         ],
       },
       {
+        id: 'dealing',
         title: 'Dealing',
         items: [
           'The first dealer is random. After each round, the next player becomes the dealer.',
@@ -47,7 +52,9 @@ const texts: Record<Language, Text> = {
         ],
       },
       {
+        id: 'turn',
         title: 'Your turn',
+        steps: 3,
         items: [
           'Take one card from the draw deck or the discard pile.',
           'If you can and want to, place cards.',
@@ -56,6 +63,7 @@ const texts: Record<Language, Text> = {
         ],
       },
       {
+        id: 'hai',
         title: 'Shouting “Hai!”',
         items: [
           'At the start of another player’s turn, before they take a card, you can shout “(Shang)hai!” to ask for the top card of the discard pile.',
@@ -68,6 +76,7 @@ const texts: Record<Language, Text> = {
         ],
       },
       {
+        id: 'placing',
         title: 'Placing cards',
         items: [
           'You can place cards during your turn, after you have taken a card.',
@@ -77,6 +86,7 @@ const texts: Record<Language, Text> = {
         ],
       },
       {
+        id: 'lappu',
         title: 'Lappu',
         items: [
           'The first time in a round that you have only one card left in your hand, you must say “Lappu”.',
@@ -84,13 +94,13 @@ const texts: Record<Language, Text> = {
         ],
       },
       {
+        id: 'ending',
         title: 'Ending the round',
         items: ['The round ends when a player has no cards left. The last card does not have to be a discard.'],
       },
     ],
     pointsTitle: 'Points',
     points: 'The player who ends the round gets 0 points. All others get the value of the cards in their hand.',
-    cardHeads: ['Card', 'Points'],
     cards: [['2 to 10', '2 to 10'], ['J', '11'], ['Q', '12'], ['K', '13'], ['Ace', '21'], ['Joker (2 of clubs)', '21']],
     lappuLoppuTitle: '“Lappu & Loppu”',
     lappuLoppu:
@@ -103,8 +113,10 @@ const texts: Record<Language, Text> = {
     ],
     targets: 'Tavoitteet',
     targetHeads: ['Kierros', 'Tavoite', 'Kortteja tarvitaan', 'Kortteja jaetaan'],
+    targetsHelp: 'Kortit ovat esimerkkejä. Mitkä tahansa oikeanlaiset sarjat kelpaavat.',
     play: [
       {
+        id: 'sets',
         title: 'Sarjat, ässät ja jokerit',
         items: [
           'Kolmoset on vähintään kolme samanarvoista korttia. Myös neljä tai viisi samanarvoista kelpaa.',
@@ -114,6 +126,7 @@ const texts: Record<Language, Text> = {
         ],
       },
       {
+        id: 'dealing',
         title: 'Jakaminen',
         items: [
           'Ensimmäinen jakaja arvotaan. Jokaisen kierroksen jälkeen jakovuoro siirtyy seuraavalle.',
@@ -121,7 +134,9 @@ const texts: Record<Language, Text> = {
         ],
       },
       {
+        id: 'turn',
         title: 'Oma vuoro',
+        steps: 3,
         items: [
           'Nosta yksi kortti nostopakasta tai poistopakasta.',
           'Pöytää kortteja, jos voit ja haluat.',
@@ -130,6 +145,7 @@ const texts: Record<Language, Text> = {
         ],
       },
       {
+        id: 'hai',
         title: '”Hai!”-huuto',
         items: [
           'Toisen pelaajan vuoron alussa, ennen kuin hän on nostanut korttia, voit huutaa ”(Shang)hai!” ja pyytää poistopakan päällimmäistä korttia.',
@@ -142,6 +158,7 @@ const texts: Record<Language, Text> = {
         ],
       },
       {
+        id: 'placing',
         title: 'Pöytääminen',
         items: [
           'Voit pöydätä omalla vuorollasi, kun olet nostanut kortin.',
@@ -151,6 +168,7 @@ const texts: Record<Language, Text> = {
         ],
       },
       {
+        id: 'lappu',
         title: 'Lappu',
         items: [
           'Kun sinulla on ensimmäisen kerran kierroksen aikana vain yksi kortti kädessä, sinun on sanottava ”Lappu”.',
@@ -158,13 +176,13 @@ const texts: Record<Language, Text> = {
         ],
       },
       {
+        id: 'ending',
         title: 'Kierroksen päättyminen',
         items: ['Kierros päättyy, kun joltakin pelaajalta loppuvat kortit. Viimeistä korttia ei tarvitse laittaa poistopakkaan.'],
       },
     ],
     pointsTitle: 'Pisteet',
     points: 'Kierroksen lopettaja saa 0 pistettä. Muut saavat käteen jääneiden korttien arvon.',
-    cardHeads: ['Kortti', 'Pisteet'],
     cards: [['2-10', '2-10'], ['J', '11'], ['Q', '12'], ['K', '13'], ['Ässä', '21'], ['Jokeri (ristikakkonen)', '21']],
     lappuLoppuTitle: '”Lappu & Loppu”',
     lappuLoppu:
@@ -172,49 +190,113 @@ const texts: Record<Language, Text> = {
   },
 }
 
+const JOKER = '2♣'
+
+/** A drawn card, for example "10♥". */
+function card(name: string) {
+  const suit = name.slice(-1)
+  const color = '♥♦'.includes(suit) ? 'red' : ''
+  // The last character asks for the plain symbol and not an emoji.
+  return html`<span class="playing ${color} ${name === JOKER ? 'joker-card' : ''}"
+    ><b>${name.slice(0, -1)}</b><span>${suit}\uFE0E</span></span
+  >`
+}
+
+/** Sets of cards beside each other. A set is written as "7♥ 7♠ 7♦". */
+const hand = (sets: string[]) =>
+  html`<div class="hand">
+    ${sets.map((set) => html`<span class="set" role="img" aria-label="${set}">${set.split(' ').map(card)}</span>`)}
+  </div>`
+
+const THREES = ['7♥ 7♠ 7♦', 'Q♣ Q♥ Q♠', '4♦ 4♠ 4♥']
+const STRAIGHTS = ['5♥ 6♥ 7♥ 8♥', '9♠ 10♠ J♠ Q♠', '3♦ 4♦ 5♦ 6♦']
+
+/** Example cards for a target such as "33S". */
+export function exampleSets(target: string): string[] {
+  const threes = [...THREES]
+  const straights = [...STRAIGHTS]
+  return [...target].map((set) => (set === '3' ? threes : straights).shift()!)
+}
+
+/** Examples for the rules of a section, in the order of its items. */
+const examples: Partial<Record<SectionId, string[]>> = {
+  sets: ['8♥ 8♣ 8♦ 8♠', '6♠ 7♠ 8♠ 9♠', '3♥ 2♥ A♥ K♥', `10♦ J♦ ${JOKER} K♦`],
+}
+
+/** One card for each row of the points. */
+const POINT_CARDS = ['9♠', 'J♥', 'Q♠', 'K♦', 'A♠', JOKER]
+
 export function rulesPage(targetText: (round: number) => string) {
   const text = texts[language()]
+  const panel = (id: string, title: string, body: unknown) =>
+    html`<section class="panel" id="${id}">
+      <header><h2>${title}</h2></header>
+      <div class="body">${body}</div>
+    </section>`
+  const item = (section: Section, i: number) => {
+    const example = examples[section.id]?.[i]
+    return html`<li>${section.items[i]}${example ? hand([example]) : ''}</li>`
+  }
+  const section = (s: Section) => {
+    const steps = s.steps ?? 0
+    const items = s.items.map((_, i) => item(s, i))
+    return html`${steps ? html`<ol class="steps-list">${items.slice(0, steps)}</ol>` : ''}
+      <ul>${items.slice(steps)}</ul>`
+  }
+  const links: [id: string, title: string][] = [
+    ['targets', text.targets],
+    ...text.play.map((s): [string, string] => [s.id, s.title]),
+    ['points', text.pointsTitle],
+    ['lappu-loppu', text.lappuLoppuTitle],
+  ]
   return html`<div class="rules">
-    ${text.goal.map((p) => html`<p>${p}</p>`)}
-    <h2>${text.targets}</h2>
-    <div class="scroll">
-      <table class="targets">
-        <thead>
-          <tr>${text.targetHeads.map((head) => html`<th scope="col">${head}</th>`)}</tr>
-        </thead>
-        <tbody>
-          ${TARGETS.map(
-            (target, i) =>
-              html`<tr>
-                <th scope="row">${i + 1} <small class="target">${target}</small></th>
-                <td>${targetText(i + 1)}</td>
-                <td>${cardsNeeded(target)}</td>
-                <td>${handSize(i + 1)}</td>
-              </tr>`,
-          )}
-        </tbody>
-      </table>
+    <div class="card intro">${text.goal.map((p) => html`<p>${p}</p>`)}</div>
+    <div class="with-sections">
+      <nav class="sections" aria-label="${t().sections}">
+        ${links.map(([id, title]) => html`<a href="#${id}">${title}</a>`)}
+      </nav>
+      <div>
+        ${panel(
+          'targets',
+          text.targets,
+          html`<p>${text.targetsHelp}</p>
+            <div class="scroll">
+              <table class="targets">
+                <thead>
+                  <tr>${text.targetHeads.map((head) => html`<th scope="col">${head}</th>`)}</tr>
+                </thead>
+                <tbody>
+                  ${TARGETS.map(
+                    (target, i) =>
+                      html`<tr>
+                        <th scope="row">${i + 1} <small class="target">${target}</small></th>
+                        <td>${targetText(i + 1)} ${hand(exampleSets(target))}</td>
+                        <td>${cardsNeeded(target)}</td>
+                        <td>${handSize(i + 1)}</td>
+                      </tr>`,
+                  )}
+                </tbody>
+              </table>
+            </div>`,
+        )}
+        ${text.play.map((s) => panel(s.id, s.title, section(s)))}
+        ${panel(
+          'points',
+          text.pointsTitle,
+          html`<p>${text.points}</p>
+            <dl class="card-points">
+              ${text.cards.map(
+                ([name, points], i) =>
+                  html`<div>
+                    <span aria-hidden="true">${card(POINT_CARDS[i]!)}</span>
+                    <dt>${name}</dt>
+                    <dd>${points}</dd>
+                  </div>`,
+              )}
+            </dl>`,
+        )}
+        ${panel('lappu-loppu', text.lappuLoppuTitle, html`<p>${text.lappuLoppu}</p>`)}
+      </div>
     </div>
-    ${text.play.map(
-      ({ title, items }) =>
-        html`<h2>${title}</h2>
-          <ul>
-            ${items.map((item) => html`<li>${item}</li>`)}
-          </ul>`,
-    )}
-    <h2>${text.pointsTitle}</h2>
-    <p>${text.points}</p>
-    <div class="scroll narrow">
-      <table>
-        <thead>
-          <tr>${text.cardHeads.map((head) => html`<th scope="col">${head}</th>`)}</tr>
-        </thead>
-        <tbody>
-          ${text.cards.map(([card, points]) => html`<tr><th scope="row">${card}</th><td>${points}</td></tr>`)}
-        </tbody>
-      </table>
-    </div>
-    <h2>${text.lappuLoppuTitle}</h2>
-    <p>${text.lappuLoppu}</p>
   </div>`
 }

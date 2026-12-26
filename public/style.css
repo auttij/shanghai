@@ -198,11 +198,10 @@ tr.lappu > :first-child { background: var(--highlight); }
   .rules-narrow { display: none; }
 }
 .danger { background: var(--error); color: light-dark(#fff, #2a0f0b); }
-.rules > p, .rules > ul { max-width: 42rem; }
+.rules :is(p, ul, ol) { max-width: 42rem; }
 .rules ul { margin: 0; padding-left: 1.25rem; }
 .rules li { margin: 0.35rem 0; }
-.targets td:nth-child(2), .targets th:nth-child(2) { text-align: left; }
-.narrow { max-width: 20rem; }
+.targets td:nth-child(2), .targets th:nth-child(2) { width: 100%; text-align: left; white-space: normal; }
 .deal { margin: 0; }
 .line.first { stroke-width: 3; }
 .around { display: flex; justify-content: space-between; }
@@ -304,3 +303,27 @@ tr.lappu > :first-child { background: var(--highlight); }
 .body details { margin-top: 1rem; }
 .body summary { margin-bottom: 0.5rem; cursor: pointer; }
 .how { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(20rem, 100%), 1fr)); gap: 0 2rem; }
+.targets thead th { white-space: normal; vertical-align: bottom; }
+.rules .panel { margin-bottom: 1rem; }
+.rules .body { padding-top: 0.75rem; }
+.intro { margin: 1rem 0 1.5rem; }
+.intro p { margin: 0; }
+.intro p + p { margin-top: 0.5rem; }
+.steps-list { margin: 0 0 0.75rem; padding: 0; list-style: none; counter-reset: step; }
+.steps-list li { display: flex; gap: 0.75rem; align-items: center; margin: 0.5rem 0; counter-increment: step; }
+.steps-list li::before { content: counter(step); display: grid; place-items: center; flex: none; width: 1.75rem; height: 1.75rem; border-radius: 50%; background: var(--accent); color: var(--on-accent); font-weight: 700; }
+.hand { display: flex; flex-wrap: wrap; gap: 0.4rem 1rem; margin: 0.4rem 0; }
+.set { display: flex; gap: 3px; }
+/* Drawn cards are white in dark mode too, like real cards. */
+.playing { display: inline-grid; justify-items: center; align-content: center; width: 1.9rem; height: 2.6rem; border: 1px solid #b9beba; border-radius: 5px; background: #fff; color: #1f2624; line-height: 1.05; }
+.playing.red { color: #c0261b; }
+.playing b { font-size: 0.95rem; letter-spacing: -0.03em; }
+.playing.joker-card { background: #fae296; border-color: #b98f1c; }
+.card-points { display: grid; grid-template-columns: repeat(auto-fit, minmax(7rem, 1fr)); gap: 0.75rem; margin: 0.75rem 0 0; }
+.card-points div { display: grid; justify-items: center; align-content: start; gap: 0.25rem; padding: 0.75rem 0.5rem; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); text-align: center; }
+.card-points dd { font-size: 1.25rem; }
+@media (max-width: 52rem) {
+  .playing { width: 1.6rem; height: 2.2rem; }
+  .playing b { font-size: 0.85rem; }
+  .targets :is(th, td) { padding-inline: 0.5rem; }
+}
