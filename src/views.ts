@@ -7,6 +7,7 @@ import { scoreDots } from './dots.ts'
 import { flags } from './flags.ts'
 import type { Language } from './i18n.ts'
 import { language, languageNames, t } from './i18n.ts'
+import { jokerStats, MANY_JOKERS } from './jokers.ts'
 import type { PlacingStats } from './placing.ts'
 import { estimatePlaced, hasPlaced, lappuLoppu, PLACED_MAX } from './placing.ts'
 import type { RankedPlayer, Sort } from './ranking.ts'
@@ -771,6 +772,71 @@ export function roundsPage(
         </tbody>
       </table>
     </div>
+    ${jokerSection(games)}
+  `
+}
+
+/** How jokers change the results. Empty until somebody has counted jokers in a finished game. */
+function jokerSection(games: Game[]) {
+  const { byRound, byGame, players } = jokerStats(games)
+  const table = (heads: string[], rows: (string | number | Html)[][]) => html`<div class="scroll">
+    <table>
+      <thead>
+        <tr>${heads.map((head) => html`<th scope="col">${head}</th>`)}</tr>
+      </thead>
+      <tbody>
+        ${rows.map(
+          ([first, ...cells]) =>
+            html`<tr><th scope="row">${first}</th>${cells.map((cell) => html`<td>${cell}</td>`)}</tr>`,
+        )}
+      </tbody>
+    </table>
+  </div>`
+  if (!byRound.length) return html`<h2 id="jokers">${t().jokers}</h2><p>${t().jokerStats.empty}</p>`
+  const text = t().jokerStats
+  // The difference from the group without jokers.
+  const none = byRound.find((g) => g.jokers === 0)
+  const compared = (value: number, base: number | undefined, isBase: boolean) =>
+    html`${num(value, 1)}${base === undefined || isBase ? '' : html` <small class="${value < base ? 'good' : ''}">${signed(value - base)}</small>`}`
+  return html`
+    <h2 id="jokers">${t().jokers}</h2>
+    <p>${text.help}</p>
+    <h3>${text.inRound}</h3>
+    ${table(
+      [t().jokers, text.hands, t().average, t().sorts.roundWinRate, t().cardsPlaced],
+      byRound.map((g) => [
+        '🃏'.repeat(g.jokers) || '0',
+        g.hands,
+        compared(g.average, none?.average, g === none),
+        percent(g.winRate),
+        percent(g.placedRate),
+      ]),
+    )}
+    ${byGame.length
+      ? html`<h3>${text.inGame}</h3>
+          ${table(
+            [t().jokers, t().games, t().average, t().winRate, text.averagePlace],
+            byGame.map((g) => [
+              g.jokers === MANY_JOKERS ? `${g.jokers}+` : g.jokers,
+              g.games,
+              num(g.average, 1),
+              percent(g.winRate),
+              num(g.place, 1),
+            ]),
+          )}`
+      : ''}
+    <h3>${text.luck}</h3>
+    <p><small>${text.luckHelp}</small></p>
+    ${table(
+      [t().player, t().rounds, t().jokers, text.perRound, text.luck],
+      players.map((p) => [
+        html`<a href="/players/${p.id}">${p.name}</a>`,
+        p.rounds,
+        p.jokers,
+        num(p.jokers / p.rounds, 2),
+        p.expected ? `${num(p.jokers / p.expected, 2)}×` : '-',
+      ]),
+    )}
   `
 }
 

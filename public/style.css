@@ -269,3 +269,4 @@ tr.lappu > :first-child { background: var(--highlight); }
 .jokers input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 2px; }
 .score:has(.jokers) + .score { padding-top: 0.75rem; border-top: 1px solid var(--line); }
 .help { margin: 0; }
+#jokers ~ h3 { margin: 1.25rem 0 0.5rem; font-size: 1rem; }

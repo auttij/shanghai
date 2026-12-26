@@ -198,6 +198,18 @@ const en = {
   playerAverages: 'Player averages',
   averagesHelp: "The small number is the difference from everyone's average. Players with at least 5 games.",
 
+  jokerStats: {
+    empty: 'No finished game has joker counts yet. You can choose the number of jokers when you enter the scores of a round.',
+    help: 'Only from rounds where somebody counted the jokers.',
+    inRound: 'Jokers in one round',
+    inGame: 'Jokers in a whole game',
+    hands: 'Hands',
+    averagePlace: 'Average place',
+    perRound: 'Jokers per round',
+    luck: 'Joker luck',
+    luckHelp: '1.00× means the same number of jokers as an equal share. A higher number means better luck.',
+  },
+
   // Records page
   recordsMinBefore: 'Players with at least',
   recordsMinAfter: 'games. Show top',
@@ -507,6 +519,18 @@ const fi: Strings = {
   all: 'Kaikki',
   playerAverages: 'Pelaajien keskiarvot',
   averagesHelp: 'Pieni luku on ero kaikkien keskiarvoon. Mukana ovat pelaajat, joilla on vähintään 5 peliä.',
+
+  jokerStats: {
+    empty: 'Yhdessäkään päättyneessä pelissä ei ole vielä laskettu jokereita. Voit valita jokerien määrän, kun syötät kierroksen pisteet.',
+    help: 'Vain kierroksista, joilla joku laski jokerit.',
+    inRound: 'Jokerit yhdellä kierroksella',
+    inGame: 'Jokerit koko pelissä',
+    hands: 'Kädet',
+    averagePlace: 'Keskisijoitus',
+    perRound: 'Jokereita kierroksella',
+    luck: 'Jokerionni',
+    luckHelp: '1,00× tarkoittaa yhtä monta jokeria kuin tasajaossa. Suurempi luku tarkoittaa parempaa onnea.',
+  },
 
   recordsMinBefore: 'Pelaajat, joilla on vähintään',
   recordsMinAfter: 'peliä. Näytä parhaat',

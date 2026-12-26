@@ -38,6 +38,7 @@ The rules of the card game are on the Rules page of the site (`src/rules.ts`).
 - If a player leaves early, the game does not count in their games, wins or averages. Their rounds still count in round statistics.
 - Unfinished games do not count.
 - Score entry records if each player placed their cards. For old games, `src/placing.ts` estimates it from the points.
+- Joker statistics use only rounds where somebody counted the jokers. Old games have no counts.
 - `src/ratings.ts` explains the skill rating (Elo) and the fair win rate.
 
 The database stores only raw scores. `src/stats.ts` calculates everything else.
