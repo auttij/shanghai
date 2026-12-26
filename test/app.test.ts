@@ -256,3 +256,14 @@ test('the page of a finished game shows places, rating changes and links to othe
   const open = (await get('/games/3')).text
   assert.doesNotMatch(open, /medal-|rel="next"|<tr class="change">/, 'not finished')
 })
+
+test('the page of a game shows the totals after each round', async () => {
+  const { get } = await played()
+  const { text } = await get('/games/1')
+  assert.match(text, /data-round="2"[^>]*data-sums="\[90,5,25,40\]"/)
+  assert.match(text, /Round 2: Bob 5, Cy 25, Dee 40, Ann 90/)
+  assert.match(text, /Bob won, and was never behind/)
+  const open = (await get('/games/3')).text
+  assert.match(open, /Round 2: Ann 4, Bob 5, Cy 11, Dee 18/)
+  assert.match(open, /Total points after each round/)
+})

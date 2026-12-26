@@ -149,3 +149,40 @@ for (const figure of document.querySelectorAll('[data-tips]')) {
     if (event.pointerType === 'mouse') tip.hidden = true
   })
 }
+
+// Page of a game: a row shows the totals after its round, in the row of totals and in the chart.
+for (const table of document.querySelectorAll('[data-totals]')) {
+  const sums = table.querySelector('.sums')
+  const cells = [...sums.cells]
+  const final = cells.map((cell) => ({ text: cell.textContent, winner: cell.classList.contains('winner') }))
+  const lines = document.querySelectorAll('.cross[data-round]')
+  let current = null
+
+  const show = (row) => {
+    if (row === current) return
+    current?.classList.remove('chosen')
+    current = row
+    current?.classList.add('chosen')
+    sums.classList.toggle('partial', Boolean(row))
+    const totals = row && JSON.parse(row.dataset.sums)
+    const lowest = row && Math.min(...totals.filter((total) => total !== null))
+    cells.forEach((cell, i) => {
+      cell.textContent = !row ? final[i].text : i === 0 ? row.dataset.label : (totals[i - 1] ?? '-')
+      if (i) cell.classList.toggle('winner', row ? totals[i - 1] === lowest : final[i].winner)
+    })
+    for (const line of lines) line.setAttribute('visibility', line.dataset.round === row?.dataset.round ? 'visible' : 'hidden')
+  }
+  const choose = (event) => show(event.target.closest('tr[data-round]'))
+  table.addEventListener('pointerover', choose)
+  table.addEventListener('focusin', choose)
+  table.addEventListener('focusout', () => show(null))
+  table.addEventListener('pointerleave', (event) => {
+    if (event.pointerType === 'mouse') show(null)
+  })
+  // On a touch screen, a tap outside the table shows the final totals again.
+  document.addEventListener('pointerdown', (event) => {
+    if (!table.contains(event.target)) show(null)
+  })
+  const hint = document.querySelector('.hint')
+  if (hint) hint.hidden = false
+}

@@ -11,7 +11,9 @@ import type { PlacingStats } from './placing.ts'
 import { estimatePlaced, hasPlaced, lappuLoppu, PLACED_MAX } from './placing.ts'
 import type { PlayerRating } from './ratings.ts'
 import { CERTAIN_GAMES, START } from './ratings.ts'
+import { gameRace, seatSlots } from './record-charts.ts'
 import type { RecordList, RecordSection } from './records.ts'
+import { runningTotal } from './records.ts'
 import type { headToHead, PlayerStats, roundSummary } from './stats.ts'
 import { places, winners } from './stats.ts'
 
@@ -370,6 +372,7 @@ export function gamePage(
   const canEdit = role !== null
   const won = new Set(winners(game).map((p) => p.id))
   const place = places(game)
+  const slots = seatSlots(game)
   const formRound = editRound ?? (game.status === 'in_progress' ? game.roundsPlayed + 1 : null)
   const special = lappuLoppu(game)
   const editable = canEdit && game.status !== 'abandoned'
@@ -413,14 +416,14 @@ export function gamePage(
     </p>
     ${error ? html`<p class="error" role="alert">${error}</p>` : ''}
     <div class="scroll">
-      <table class="game">
+      <table class="game" data-totals>
         <thead>
           <tr>
             <th scope="col">${t().round}</th>
             ${game.players.map((p) => {
               const n = place.get(p.id)
               return html`<th scope="col" class="${n && n <= 3 ? `medal-${n}` : ''}">
-                <span class="place">${n ? `${n}. ` : ''}</span>
+                <span class="place">${n ? `${n}. ` : ''}<span class="key round s${slots.get(p.id)!}"></span></span>
                 <a href="/players/${p.id}">${p.name}</a>
               </th>`
             })}
@@ -431,6 +434,9 @@ export function gamePage(
             (r) =>
               html`<tr
                 class="${special.some((x) => x.round === r) ? 'lappu' : ''}"
+                data-round="${r}"
+                data-label="${t().totalAfter(r)}"
+                data-sums="${JSON.stringify(game.players.map((p) => (p.scores.length >= r ? runningTotal(p, r) : null)))}"
               >
                 <th scope="row">
                   ${editable ? html`<a href="/games/${game.number}?edit=${r}" aria-label="${t().editRound(r)}">${r}</a>` : r}
@@ -464,6 +470,7 @@ export function gamePage(
         </tfoot>
       </table>
     </div>
+    ${game.roundsPlayed ? html`<p class="hint" hidden><small>${t().totalsHint}</small></p>` : ''}
     ${special.map((x) => html`<p><strong>${t().lappuLoppu}:</strong> ${x.name}, ${t().inRound(x.round, TARGETS[x.round - 1]!)}</p>`)}
     ${game.players
       .filter((p) => p.leftAfterRound !== null)
@@ -510,6 +517,7 @@ export function gamePage(
           ${editRound ? html`<a href="/games/${game.number}">${t().cancel}</a>` : ''}
         </form>`
       : ''}
+    ${game.roundsPlayed ? html`<div class="records plain">${gameRace(game)}</div>` : ''}
     ${canEdit
       ? html`<details>
           <summary>${t().gameSettings}</summary>

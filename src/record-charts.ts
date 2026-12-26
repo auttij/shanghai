@@ -11,7 +11,7 @@ import { finished, roundSummary, stayed, winners } from './stats.ts'
  * a heading, a short text and the content. public/chart.js shows `data-tip` as a tooltip.
  */
 type Html = ReturnType<typeof html>
-type Slot = 0 | 1 | 2
+type Slot = 0 | 1 | 2 | 3 | 4 | 5 | 6
 type Legend = { slot: Slot; text: string }[]
 
 const WIDTH = 400
@@ -203,67 +203,104 @@ function marginsChart(games: Game[]) {
   )
 }
 
-/** The running totals of the game with the biggest comeback. */
-function comebackCard(games: Game[], eligible: Set<number>) {
-  let best: { game: Game; winner: GamePlayer; gap: number; round: number } | undefined
-  for (const game of games) {
-    for (const winner of winners(game).filter((p) => eligible.has(p.id))) {
-      const found = biggestDeficit(game, winner)
-      if (found.gap > (best?.gap ?? 0)) best = { game, winner, ...found }
-    }
-  }
-  const title = t().recordChart.comeback
-  if (!best) return card(title, '', empty())
-
-  const { game, winner, gap, round } = best
+/** The running totals of one game. `mark` shows how far a player was behind the leader after a round. */
+function raceChart(game: Game, slots: Map<number, Slot>, winner?: GamePlayer, mark?: { gap: number; round: number }, legend: Legend = []) {
   const right = WIDTH - 104
-  const players = [...stayed(game).filter((p) => p !== winner), winner] // the winner is drawn on top
+  const players = [...game.players.filter((p) => p !== winner), ...(winner ? [winner] : [])] // the winner is drawn on top
   const max = Math.max(1, ...players.map((p) => p.total))
+  const slot = (p: GamePlayer) => `s${slots.get(p.id) ?? 0}`
   const x = (r: number) => 12 + (r / ROUNDS) * (right - 12)
   const y = (points: number) => BASE - (points / max) * (BASE - TOP)
-  const path = (p: GamePlayer) => [0, ...rounds].map((r) => `${r ? 'L' : 'M'}${x(r)} ${y(runningTotal(p, r))}`).join('')
-  const lowest = Math.min(...players.map((p) => runningTotal(p, round)))
+  const path = (p: GamePlayer) =>
+    [0, ...p.scores.map((_, i) => i + 1)].map((r) => `${r ? 'L' : 'M'}${x(r)} ${y(runningTotal(p, r))}`).join('')
 
   // Name a line at its end only if there is space. The tooltip always names it.
   const named: number[] = []
   const ends = players.toReversed().map((p) => {
     const at = y(p.total)
-    const free = named.every((other) => Math.abs(other - at) >= 14)
+    const free = p.leftAfterRound === null && named.every((other) => Math.abs(other - at) >= 14)
     if (free) named.push(at)
     return { p, at, free }
   })
+  const played = rounds.slice(0, game.roundsPlayed)
   const tip = (r: number) => {
-    const order = players.map((p) => ({ name: p.name, total: runningTotal(p, r) })).sort((a, b) => a.total - b.total)
+    const order = players
+      .filter((p) => p.scores.length >= r)
+      .map((p) => ({ name: p.name, total: runningTotal(p, r) }))
+      .sort((a, b) => a.total - b.total)
     return `${t().roundNumber(r)}: ${order.map((o) => `${o.name} ${o.total}`).join(', ')}`
   }
+  const lowest = mark && Math.min(...stayed(game).map((p) => runningTotal(p, mark.round)))
 
+  return figure(
+    played.map(tip).join('; '),
+    PLAIN_HEIGHT,
+    html`
+      <line class="grid" x1="8" x2="${right}" y1="${BASE}" y2="${BASE}" />
+      ${played.map((r) => html`<line class="cross" data-round="${r}" x1="${x(r)}" x2="${x(r)}" y1="${TOP - 12}" y2="${BASE}" visibility="hidden" />`)}
+      ${players.map((p) => html`<path class="line ${slot(p)} ${p === winner ? 'first' : ''}" d="${path(p)}" />`)}
+      ${mark && lowest !== undefined
+        ? html`<line class="start" x1="${x(mark.round)}" x2="${x(mark.round)}" y1="${y(lowest)}" y2="${y(lowest + mark.gap)}" />`
+        : ''}
+      ${ends.toReversed().map(
+        (e) => html`
+          <circle class="dot ${slot(e.p)}" cx="${x(e.p.scores.length)}" cy="${e.at}" r="4" />
+          ${e.free
+            ? html`<text class="${e.p === winner ? 'name' : ''}" x="${x(e.p.scores.length) + 9}" y="${e.at + 4}">${short(e.p.name, 8)} ${e.p.total}</text>`
+            : ''}
+        `,
+      )}
+      ${rounds.map((r) => html`<text x="${x(r)}" y="${BASE + 17}" text-anchor="middle">${r}</text>`)}
+      ${played.map(
+        (r) =>
+          html`<rect class="hit" x="${x(r - 0.5)}" y="0" width="${x(1) - x(0)}" height="${HEIGHT}" data-tip="${tip(r)}" />`,
+      )}
+    `,
+    legend,
+  )
+}
+
+/** The winner who was furthest behind the leader. If players share the win, one of them. */
+function furthestBehind(game: Game, choose: (p: GamePlayer) => boolean = () => true) {
+  return winners(game)
+    .filter(choose)
+    .map((winner) => ({ game, winner, ...biggestDeficit(game, winner) }))
+    .reduce<{ game: Game; winner: GamePlayer; gap: number; round: number } | undefined>(
+      (a, b) => (a && a.gap >= b.gap ? a : b),
+      undefined,
+    )
+}
+
+/** The game with the biggest comeback. */
+function comebackCard(games: Game[], eligible: Set<number>) {
+  let best: ReturnType<typeof furthestBehind>
+  for (const game of games) {
+    const found = furthestBehind(game, (p) => eligible.has(p.id))
+    if (found && found.gap > (best?.gap ?? 0)) best = found
+  }
+  const title = t().recordChart.comeback
+  if (!best) return card(title, '', empty())
   return card(
     title,
-    t().recordChart.comebackAbout(game.number, winner.name, gap, round),
-    figure(
-      rounds.map(tip).join('; '),
-      PLAIN_HEIGHT,
-      html`
-        <line class="grid" x1="8" x2="${right}" y1="${BASE}" y2="${BASE}" />
-        ${players.map((p) => html`<path class="line ${p === winner ? 's1' : 's0'}" d="${path(p)}" />`)}
-        <line class="start" x1="${x(round)}" x2="${x(round)}" y1="${y(lowest)}" y2="${y(lowest + gap)}" />
-        ${ends.toReversed().map(
-          (e) => html`
-            <circle class="dot ${e.p === winner ? 's1' : 's0'}" cx="${right}" cy="${e.at}" r="4" />
-            ${e.free
-              ? html`<text class="${e.p === winner ? 'name' : ''}" x="${right + 9}" y="${e.at + 4}">${short(e.p.name, 8)} ${e.p.total}</text>`
-              : ''}
-          `,
-        )}
-        ${rounds.map(
-          (r) => html`
-            <text x="${x(r)}" y="${BASE + 17}" text-anchor="middle">${r}</text>
-            <rect class="hit" x="${x(r - 0.5)}" y="0" width="${x(1) - x(0)}" height="${HEIGHT}" data-tip="${tip(r)}" />
-          `,
-        )}
-      `,
-    ),
+    t().recordChart.comebackAbout(best.game.number, best.winner.name, best.gap, best.round),
+    raceChart(best.game, new Map([[best.winner.id, 1]]), best.winner, best),
   )
+}
+
+/** The color of each player in one game, by seat. */
+export const seatSlots = (game: Game) => new Map(game.players.map((p, i): [number, Slot] => [p.id, ((i % 6) + 1) as Slot]))
+
+/** How one game went, for the page of the game. */
+export function gameRace(game: Game): Html {
+  const slots = seatSlots(game)
+  const found = furthestBehind(game)
+  const about = !found
+    ? t().gameRace.about
+    : found.gap
+      ? t().gameRace.behind(found.winner.name, found.gap, found.round)
+      : t().gameRace.ahead(found.winner.name)
+  const legend = game.players.map((p) => ({ slot: slots.get(p.id)!, text: p.name }))
+  return card(t().gameRace.title, about, raceChart(game, slots, found?.winner, found?.gap ? found : undefined, legend))
 }
 
 /** The latest games of the players with the most games, one square for each game. */
