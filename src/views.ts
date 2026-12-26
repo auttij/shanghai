@@ -32,8 +32,8 @@ export function targetText(round: number): string {
   return [...count('3', t().threes), ...count('S', t().straight)].join(' + ')
 }
 
-const num = (value: number | null, digits = 0) => (value === null ? '-' : value.toFixed(digits).replace('.', t().decimal))
-const percent = (value: number | null) => (value === null ? '-' : `${Math.round(value * 100)}${t().percentSign}`)
+export const num = (value: number | null, digits = 0) => (value === null ? '-' : value.toFixed(digits).replace('.', t().decimal))
+export const percent = (value: number | null) => (value === null ? '-' : `${Math.round(value * 100)}${t().percentSign}`)
 const signed = (value: number) => {
   const rounded = Math.round(value * 10) / 10 || 0 // not -0
   return (rounded > 0 ? '+' : '') + num(rounded, 1)
@@ -118,7 +118,7 @@ export type CountChoice = { current: number | null; all: Game[] }
 const keepCount = ({ current }: CountChoice) => (current === null ? '' : `&players=${current}`)
 
 /** The choice of games by the number of players. `query` has the other choices of the page. */
-function countFilter({ current, all }: CountChoice, path: string, query = '') {
+export function countFilter({ current, all }: CountChoice, path: string, query = '') {
   const games = finished(all)
   const link = (count: number | null, label: Html | string, aria: string) => {
     const search = [query, count === null ? '' : `players=${count}`].filter(Boolean).join('&')
@@ -169,7 +169,7 @@ export function playersPage(stats: PlayerStats[], sort: Sort, min: number, total
           ${stats.map(
             (s) =>
               html`<tr>
-                <th scope="row"><a href="/players/${s.id}">${s.name}</a></th>
+                <th scope="row"><a href="/players/${s.id}${count.current === null ? '' : `?players=${count.current}`}">${s.name}</a></th>
                 <td>${s.games}</td>
                 <td>${s.wins}</td>
                 <td>${percent(s.winRate)}</td>
@@ -188,8 +188,8 @@ export function playersPage(stats: PlayerStats[], sort: Sort, min: number, total
   `
 }
 
-const ratingText = (p: PlayerRating) => `${Math.round(p.rating)}${p.games < CERTAIN_GAMES ? '?' : ''}`
-const timesChance = (p: PlayerRating) => `${num(p.wins / p.expectedWins, 2)}×`
+export const ratingText = (p: PlayerRating) => `${Math.round(p.rating)}${p.games < CERTAIN_GAMES ? '?' : ''}`
+export const timesChance = (p: PlayerRating) => `${num(p.wins / p.expectedWins, 2)}×`
 
 export function ratingsPage(all: PlayerRating[], shown: PlayerRating[], count: CountChoice) {
   const certain = all.filter((p) => p.games >= CERTAIN_GAMES)
@@ -258,99 +258,6 @@ export function ratingsPage(all: PlayerRating[], shown: PlayerRating[], count: C
     <p>
       <strong>${t().fairWinRate}:</strong> ${t().fairHelp}
     </p>
-  `
-}
-
-export function playerPage(
-  stats: PlayerStats,
-  rating: PlayerRating | undefined,
-  allRatings: PlayerRating[],
-  placing: PlacingStats,
-  opponents: ReturnType<typeof headToHead>,
-  summary: ReturnType<typeof roundSummary>,
-  games: Game[],
-) {
-  const tiles: [string, string | number][] = [
-    [t().games, stats.games],
-    [t().wins, stats.wins],
-    [t().winRate, percent(stats.winRate)],
-    [t().average, num(stats.average)],
-    ...(rating
-      ? ([
-          [t().rating, ratingText(rating)],
-          [t().fairWinRate, timesChance(rating)],
-        ] as [string, string][])
-      : []),
-    [t().bestGame, num(stats.best)],
-    [t().worstGame, num(stats.worst)],
-    [t().cardsPlaced, percent(placing.rate)],
-    [t().lappuLoppu, placing.lappuLoppu],
-  ]
-  return html`
-    <dl class="tiles">
-      ${tiles.map(
-        ([label, value]) =>
-          html`<div>
-            <dt>${label}</dt>
-            <dd>${value}</dd>
-          </div>`,
-      )}
-    </dl>
-    ${rating ? html`<h2>${t().rating}</h2>
-          ${ratingChart(allRatings, [rating])}` : ''}
-    <h2>${t().averageByRound}</h2>
-    <div class="scroll">
-      <table>
-        <thead>
-          <tr>
-            <th scope="col">${t().round}</th>
-            ${roundHeaders}
-          </tr>
-        </thead>
-        <tbody>
-          <tr>
-            <th scope="row">${stats.name}</th>
-            ${stats.roundAverages.map((v) => html`<td>${num(v, 1)}</td>`)}
-          </tr>
-          <tr>
-            <th scope="row">${t().everyone}</th>
-            ${summary.map((r) => html`<td>${num(r.average, 1)}</td>`)}
-          </tr>
-          <tr>
-            <th scope="row">${t().cardsPlaced}</th>
-            ${placing.rates.map((v) => html`<td>${percent(v)}</td>`)}
-          </tr>
-        </tbody>
-      </table>
-    </div>
-    <h2>${t().againstOpponents}</h2>
-    <div class="scroll">
-      <table>
-        <thead>
-          <tr>
-            <th scope="col">${t().opponent}</th>
-            <th scope="col">${t().games}</th>
-            <th scope="col">${t().ahead}</th>
-            <th scope="col">${t().tied}</th>
-            <th scope="col">${t().behind}</th>
-          </tr>
-        </thead>
-        <tbody>
-          ${opponents.map(
-            (o) =>
-              html`<tr>
-                <th scope="row">${o.name}</th>
-                <td>${o.games}</td>
-                <td>${o.ahead}</td>
-                <td>${o.tied}</td>
-                <td>${o.behind}</td>
-              </tr>`,
-          )}
-        </tbody>
-      </table>
-    </div>
-    <h2>${t().games}</h2>
-    ${gamesTable(games)}
   `
 }
 

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { Game } from '../src/db.ts'
 import { recordCharts } from '../src/record-charts.ts'
-import { accolades, personalBests, recordSections } from '../src/records.ts'
+import { accolades, personalBests, playerRecords, recordSections } from '../src/records.ts'
 
 const IDS: Record<string, number> = { Ann: 1, Bob: 2, Cy: 3 }
 
@@ -143,4 +143,14 @@ test('a personal best needs enough games', () => {
   assert.deepEqual(personalBests(more, 3).map((p) => p.name), ['Bob'])
   assert.deepEqual(personalBests(more, 5).map((p) => p.name), ['Ann'])
   assert.deepEqual(personalBests(more, 6).map((p) => p.name), ['Ann'], 'an equal best counts')
+})
+
+test('the best place of a player on each list', () => {
+  const found = playerRecords(games, 1, 10)
+  const names = found.map(({ name }) => name)
+  assert.equal(new Set(names).size, names.length, 'each list once')
+  assert.ok(found.every(({ entry }) => entry.playerId === 1))
+  const wins = found.find(({ name }) => name === 'Biggest wins')!.entry
+  assert.deepEqual([wins.rank, wins.value, wins.game], [2, 10, 1])
+  assert.ok(playerRecords(games, 1, 1).every(({ entry }) => entry.rank === 1))
 })

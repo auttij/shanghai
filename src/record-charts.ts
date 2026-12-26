@@ -26,7 +26,7 @@ const HIGH_SCORE = 100
 
 const rounds = Array.from({ length: ROUNDS }, (_, i) => i + 1)
 
-const card = (title: string, about: string, content: Html, wide = false) =>
+export const card = (title: string, about: string, content: Html, wide = false) =>
   html`<article class="visual ${wide ? 'wide' : ''}">
     <h3>${title}</h3>
     <p><small>${about}</small></p>
@@ -46,7 +46,7 @@ const figure = (label: string, height: number, content: Html | Html[], legend: L
     </div>
   </figure>`
 
-const empty = () => html`<p class="none">${t().noResults}</p>`
+export const empty = () => html`<p class="none">${t().noResults}</p>`
 
 /** A bar with a round top and a square bottom. */
 function barPath(x: number, y: number, width: number, height: number, round = true): string {
@@ -67,7 +67,7 @@ type Column = {
 }
 
 /** `edges` puts each label at the left edge of its column, for columns that are ranges. */
-function columnChart(columns: Column[], { edges = false, legend = [] as Legend } = {}) {
+export function columnChart(columns: Column[], { edges = false, legend = [] as Legend } = {}) {
   const sum = (c: Column) => c.parts.reduce((total, part) => total + part.value, 0)
   const max = Math.max(...columns.map((c) => Math.max(sum(c), c.mark ?? 0)))
   if (!(max > 0)) return empty()
@@ -85,6 +85,9 @@ function columnChart(columns: Column[], { edges = false, legend = [] as Legend }
         const middle = left + slot / 2
         const filled = c.parts.filter((p) => p.value > 0)
         let y = BASE
+        // The number is above the column, and also above the line if the line would cross it.
+        const line = scale(c.mark ?? 0)
+        const top = line > scale(sum(c)) - 2 && line < scale(sum(c)) + 20 ? line : scale(sum(c))
         return html`
           ${filled.map((p, k) => {
             const height = scale(p.value)
@@ -96,7 +99,7 @@ function columnChart(columns: Column[], { edges = false, legend = [] as Legend }
           ${c.mark === undefined
             ? ''
             : html`<line class="mark s2" x1="${middle - width / 2 - 5}" x2="${middle + width / 2 + 5}" y1="${BASE - scale(c.mark)}" y2="${BASE - scale(c.mark)}" />`}
-          <text x="${middle}" y="${BASE - scale(sum(c)) - 6}" text-anchor="middle">${c.cap}</text>
+          <text x="${middle}" y="${BASE - top - 6}" text-anchor="middle">${c.cap}</text>
           <text x="${edges ? left : middle}" y="${BASE + 17}" text-anchor="${edges && i === 0 ? 'start' : 'middle'}">${c.label}</text>
           ${c.note ? html`<text class="note" x="${middle}" y="${BASE + 33}" text-anchor="middle">${c.note}</text>` : ''}
           <rect class="hit" x="${left}" y="0" width="${slot}" height="${HEIGHT}" data-tip="${c.tip}" />
@@ -120,10 +123,13 @@ function ranges(values: number[]) {
   })
 }
 
-function totalsChart(games: Game[]) {
+/** The totals of all players, or of one player. */
+export function totalsChart(games: Game[], id?: number) {
   const all = games.flatMap((game) => {
     const won = winners(game)
-    return stayed(game).map((p) => ({ total: p.total, won: won.includes(p) }))
+    return stayed(game)
+      .filter((p) => id === undefined || p.id === id)
+      .map((p) => ({ total: p.total, won: won.includes(p) }))
   })
   return columnChart(
     ranges(all.map((x) => x.total)).map((range) => {
@@ -139,7 +145,13 @@ function totalsChart(games: Game[]) {
         tip: t().recordChart.totalsTip(range.from, range.to, won, inside.length - won),
       }
     }),
-    { edges: true, legend: [{ slot: 1, text: t().winners }, { slot: 2, text: t().others }] },
+    {
+      edges: true,
+      legend: [
+        { slot: 1, text: id === undefined ? t().winners : t().recordChart.won },
+        { slot: 2, text: id === undefined ? t().others : t().recordChart.notWon },
+      ],
+    },
   )
 }
 

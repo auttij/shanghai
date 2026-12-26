@@ -12,6 +12,7 @@ import * as store from './db.ts'
 import { InputError } from './db.ts'
 import { browserLanguage, inLanguage, isLanguage, t } from './i18n.ts'
 import { markToSave, placingStats } from './placing.ts'
+import { playerPage } from './player.ts'
 import { ratings } from './ratings.ts'
 import { recordCharts } from './record-charts.ts'
 import { accolades, personalBests, recordSections } from './records.ts'
@@ -122,25 +123,11 @@ export function createApp(db: DatabaseSync, passcodes: Passcodes = {}) {
 
   app.get('/players/:id', (c) => {
     const id = Number(c.req.param('id'))
-    const games = store.loadGames(db)
-    const player = stats.playerStats(games).find((s) => s.id === id)
+    const { games, count } = chosenGames(c)
+    const player = stats.playerStats(count.all).find((s) => s.id === id)
     if (!player) return notFound(c)
-    const own = games.filter((g) => g.players.some((p) => p.id === id)).reverse()
-    const rated = ratings(games)
-    const ownRating = rated.find((p) => p.id === id)
-    return page(
-      c,
-      player.name,
-      views.playerPage(
-        player,
-        ownRating,
-        rated,
-        placingStats(games).find((p) => p.id === id)!,
-        stats.headToHead(games, id),
-        stats.roundSummary(games),
-        own,
-      ),
-    )
+    const all = count.all.filter((g) => g.players.some((p) => p.id === id))
+    return page(c, player.name, playerPage(id, games, { ...count, all }))
   })
 
   app.get('/ratings', (c) => {

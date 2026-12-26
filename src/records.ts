@@ -320,6 +320,18 @@ export function accolades(allGames: Game[], game: number, top: number): Accolade
     .sort((a, b) => a.entry.rank - b.entry.rank)
 }
 
+/** The best place of one player on each list of records, the best first. */
+export function playerRecords(allGames: Game[], id: number, top: number): Accolade[] {
+  return recordSections(allGames, 1, Infinity)
+    .flatMap((section) =>
+      section.lists.flatMap((list) => {
+        const entry = list.entries.find((e) => e.playerId === id)
+        return entry && entry.rank <= top ? [{ section: section.id, name: list.name ?? list.title, entry }] : []
+      }),
+    )
+    .sort((a, b) => a.entry.rank - b.entry.rank)
+}
+
 const BEST_MIN_GAMES = 5
 
 /** Players whose lowest total of all games is from this game. Only players with enough games to compare. */

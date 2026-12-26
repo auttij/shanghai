@@ -352,3 +352,26 @@ test('a game can be compared with games that have the same number of players', a
   assert.match(same, /top 3 of games with 3 players/)
   assert.equal(highest(await places('/games/1?players=4')), '6', 'only the own number of the game counts')
 })
+
+test('the page of a player shows places, opponents and wins by number of players', async () => {
+  const { get } = await counted()
+  // Bob is second in all three games. Eve has played only the game with five players.
+  const { text } = await get('/players/2')
+  const tile = (page: string, label: string) => page.match(new RegExp(`<dt>${label}</dt>\\s*<dd>([^<]*)`))![1]!.trim()
+  assert.equal(tile(text, 'Second places'), '3')
+  assert.equal(tile(text, 'Wins'), '0')
+  assert.match(text, /href="\/games\/3"\s+class="medal-2"\s+aria-label="Game 3: place 2, 35 points"/)
+  assert.match(text, /aria-label="ahead 0, tied 0, behind 3"/, 'against Ann')
+  assert.match(text, /3 players: won 0 of 1; 4 players: won 0 of 1; 5 players: won 0 of 1/)
+
+  const four = (await get('/players/2?players=4')).text
+  assert.equal(tile(four, 'Games'), '1')
+  assert.match(four, /href="\/players\/1\?players=4"/)
+  assert.match(four, /href="\/records\?players=4#totals"/)
+  assert.match(four, /3 players: won 0 of 1; 4 players/, 'this chart is always from all games')
+
+  const none = await get('/players/5?players=3')
+  assert.equal(none.status, 200)
+  assert.match(none.text, /No results/)
+  assert.equal((await get('/players/99')).status, 404)
+})

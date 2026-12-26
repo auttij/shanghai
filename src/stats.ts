@@ -108,14 +108,14 @@ export function roundSummary(allGames: Game[]) {
 
 /** How one player did against each opponent, in games that both players completed. */
 export function headToHead(allGames: Game[], playerId: number) {
-  const opponents = new Map<number, { name: string; games: number; ahead: number; tied: number; behind: number }>()
+  const opponents = new Map<number, { id: number; name: string; games: number; ahead: number; tied: number; behind: number }>()
   for (const game of finished(allGames)) {
     const players = stayed(game)
     const me = players.find((p) => p.id === playerId)
     if (!me) continue
     for (const other of players) {
       if (other === me) continue
-      const entry = opponents.get(other.id) ?? { name: other.name, games: 0, ahead: 0, tied: 0, behind: 0 }
+      const entry = opponents.get(other.id) ?? { id: other.id, name: other.name, games: 0, ahead: 0, tied: 0, behind: 0 }
       entry.games++
       if (me.total < other.total) entry.ahead++
       else if (me.total === other.total) entry.tied++

@@ -57,6 +57,8 @@ export type PlacingStats = {
   games: number
   /** Per round: how often the player placed their cards, from 0 to 1. */
   rates: (number | null)[]
+  /** Per round: how many times the player played it. */
+  hands: number[]
   rate: number
   lappuLoppu: number
 }
@@ -80,6 +82,7 @@ export function placingStats(allGames: Game[]): PlacingStats[] {
     ...entry,
     id,
     rates: rounds.map(rate),
+    hands: rounds.map((values) => values.length),
     rate: rate(rounds.flat()) ?? 0,
   }))
 }
