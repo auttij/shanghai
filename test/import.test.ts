@@ -3,6 +3,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { loadGames, openDb } from '../src/db.ts'
 import { importGames, parseCsv, readGames } from '../src/import.ts'
+import { lappuLoppu } from '../src/placing.ts'
 import { playerStats, winners } from '../src/stats.ts'
 
 const file = new URL('../data/sheet.csv', import.meta.url)
@@ -13,11 +14,13 @@ type Expected = {
   /** The only results that may differ from the sheet: [games, wins, round wins]. */
   differences: Record<string, { result: [number, number, number]; why: string }>
   ties: string[][]
+  /** Lappu & Loppu rounds that the players remember: [game, round, name]. */
+  lappuLoppu: [number, number, string][]
 }
 const expectedFile = new URL('../data/expected.json', import.meta.url)
 
 test('statistics match the sheet, except for known errors', { skip }, () => {
-  const { differences, ties: expectedTies } = JSON.parse(readFileSync(expectedFile, 'utf8')) as Expected
+  const { differences, ties: expectedTies, lappuLoppu: remembered } = JSON.parse(readFileSync(expectedFile, 'utf8')) as Expected
   const rows = parseCsv(readFileSync(file, 'utf8'))
   const db = openDb(':memory:')
   importGames(db, readGames(rows))
@@ -41,5 +44,8 @@ test('statistics match the sheet, except for known errors', { skip }, () => {
 
   const ties = games.filter((g) => winners(g).length > 1)
   assert.deepEqual(ties.map((g) => winners(g).map((p) => p.name)), expectedTies)
+  const found = games.flatMap(lappuLoppu).map((x) => `${x.game.number}, ${x.round}, ${x.name}`)
+  for (const known of remembered) assert.ok(found.includes(known.join(', ')), `Lappu & Loppu ${known.join(', ')}`)
+
   assert.throws(() => importGames(db, readGames(rows)), /already has 78 games/)
 })

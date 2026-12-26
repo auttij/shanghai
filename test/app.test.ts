@@ -31,7 +31,7 @@ function setup() {
 
 test('visitors can read, but not edit', async () => {
   const { db, post, get, login } = setup()
-  for (const path of ['/', '/games', '/rounds', '/records', '/ratings', '/login']) assert.equal((await get(path)).status, 200, path)
+  for (const path of ['/', '/games', '/rounds', '/records', '/ratings', '/rounds?round=x', '/login']) assert.equal((await get(path)).status, 200, path)
   assert.equal((await get('/games/99')).status, 404)
   assert.equal((await post('/games', { added: 'Ann,Bob' })).headers.get('location'), '/login')
   assert.equal((await post('/login', { passcode: 'wrong' })).status, 401)

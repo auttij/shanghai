@@ -1,4 +1,21 @@
-// Tooltip and crosshair for the rating chart. The page works without this file.
+// Tooltips for the charts. The pages work without this file.
+const add = (parent, tag, className, text = '') => {
+  const element = document.createElement(tag)
+  element.className = className
+  element.textContent = text
+  parent.append(element)
+  return element
+}
+
+/** Puts the tooltip beside x, inside the part of the chart that is scrolled into view. */
+function placeTip(tip, scroller, x) {
+  const start = scroller.scrollLeft + 4
+  const end = scroller.scrollLeft + scroller.clientWidth - tip.offsetWidth - 4
+  const side = x + 12 <= end ? x + 12 : x - tip.offsetWidth - 12
+  tip.style.left = `${Math.max(start, Math.min(end, side))}px`
+}
+
+// Rating chart
 for (const figure of document.querySelectorAll('[data-chart]')) {
   const { left, right, games } = JSON.parse(figure.dataset.chart)
   const svg = figure.querySelector('svg')
@@ -10,14 +27,6 @@ for (const figure of document.querySelectorAll('[data-chart]')) {
   // On a phone, show the newest games first.
   const scroller = figure.querySelector('.scroll')
   scroller.scrollLeft = scroller.scrollWidth
-
-  const add = (parent, tag, className, text = '') => {
-    const element = document.createElement(tag)
-    element.className = className
-    element.textContent = text
-    parent.append(element)
-    return element
-  }
 
   function show(index) {
     current = Math.max(0, Math.min(games.length - 1, index))
@@ -39,12 +48,7 @@ for (const figure of document.querySelectorAll('[data-chart]')) {
       add(line, 'small', '', change)
     }
     tip.hidden = false
-    const x = share * plot.clientWidth
-    // Keep the tooltip inside the part of the chart that is scrolled into view.
-    const start = scroller.scrollLeft + 4
-    const end = scroller.scrollLeft + scroller.clientWidth - tip.offsetWidth - 4
-    const side = x + 12 <= end ? x + 12 : x - tip.offsetWidth - 12
-    tip.style.left = `${Math.max(start, Math.min(end, side))}px`
+    placeTip(tip, scroller, share * plot.clientWidth)
   }
 
   function hide() {
@@ -69,5 +73,56 @@ for (const figure of document.querySelectorAll('[data-chart]')) {
     if (!step) return
     event.preventDefault()
     show(tip.hidden ? current : current + step)
+  })
+}
+
+// Score dots: the nearest dot is selected, because the dots are small. A click opens the game.
+for (const figure of document.querySelectorAll('[data-dots]')) {
+  const svg = figure.querySelector('svg')
+  const tip = figure.querySelector('.tip')
+  const scroller = figure.querySelector('.scroll')
+  const dots = [...figure.querySelectorAll('[data-tip]')].map((element) => ({
+    element,
+    x: element.cx.baseVal.value,
+    y: element.cy.baseVal.value,
+  }))
+  let active = null
+
+  function select(dot) {
+    active?.element.classList.remove('active')
+    active = dot
+    svg.classList.toggle('pointing', Boolean(dot))
+    tip.hidden = !dot
+    if (!dot) return
+    dot.element.classList.add('active')
+    const [points, name, game] = dot.element.dataset.tip.split('|')
+    tip.replaceChildren()
+    const line = add(tip, 'div', '')
+    add(line, 'strong', '', points)
+    line.append(` ${name} `)
+    add(line, 'small', '', `game ${game}`)
+    placeTip(tip, scroller, (dot.x / svg.viewBox.baseVal.width) * svg.clientWidth)
+  }
+
+  const nearest = (event) => {
+    const box = svg.getBoundingClientRect()
+    const scale = svg.viewBox.baseVal.width / box.width
+    const distance = (dot) =>
+      Math.hypot(dot.x - (event.clientX - box.left) * scale, dot.y - (event.clientY - box.top) * scale)
+    const best = dots.reduce((a, b) => (distance(b) < distance(a) ? b : a))
+    return distance(best) <= 24 * scale ? best : null
+  }
+  svg.addEventListener('pointermove', (event) => select(nearest(event)))
+  svg.addEventListener('pointerleave', (event) => {
+    if (event.pointerType === 'mouse') select(null)
+  })
+  // On a touch screen, the first tap shows the score and a second tap on the same dot opens the game.
+  let before = null
+  svg.addEventListener('pointerdown', (event) => {
+    before = event.pointerType === 'mouse' ? nearest(event) : active
+    select(nearest(event))
+  })
+  svg.addEventListener('click', () => {
+    if (active && active === before) location.href = `/games/${active.element.dataset.tip.split('|')[2]}`
   })
 }

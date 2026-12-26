@@ -92,7 +92,6 @@ export function roundSummary(allGames: Game[]) {
       round: i + 1,
       average: mean(points),
       highest: Math.max(0, ...points),
-      over75: points.filter((p) => p > 75).length,
     }
   })
 }

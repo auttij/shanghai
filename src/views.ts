@@ -2,6 +2,9 @@ import { html } from 'hono/html'
 import { ratingChart } from './chart.ts'
 import type { Game } from './db.ts'
 import { activePlayers, ROUNDS, TARGETS } from './db.ts'
+import { scoreDots } from './dots.ts'
+import type { PlacingStats } from './placing.ts'
+import { lappuLoppu, PLACED_MAX } from './placing.ts'
 import type { PlayerRating } from './ratings.ts'
 import { CERTAIN_GAMES, START } from './ratings.ts'
 import type { RecordSection } from './records.ts'
@@ -196,6 +199,7 @@ export function playerPage(
   stats: PlayerStats,
   rating: PlayerRating | undefined,
   allRatings: PlayerRating[],
+  placing: PlacingStats,
   opponents: ReturnType<typeof headToHead>,
   summary: ReturnType<typeof roundSummary>,
   games: Game[],
@@ -213,6 +217,8 @@ export function playerPage(
       : []),
     ['Best game', num(stats.best)],
     ['Worst game', num(stats.worst)],
+    ['Cards placed', percent(placing.rate)],
+    ['Lappu & Loppu', placing.lappuLoppu],
   ]
   return html`
     <dl class="tiles">
@@ -243,6 +249,10 @@ export function playerPage(
           <tr>
             <th scope="row">Everyone</th>
             ${summary.map((r) => html`<td>${num(r.average, 1)}</td>`)}
+          </tr>
+          <tr>
+            <th scope="row">Cards placed</th>
+            ${placing.rates.map((v) => html`<td>${percent(v)}</td>`)}
           </tr>
         </tbody>
       </table>
@@ -316,6 +326,7 @@ export function gamesTable(games: Game[]) {
 export function gamePage(game: Game, canEdit: boolean, editRound: number | null, error?: string, entered?: Map<number, string>) {
   const won = new Set(winners(game).map((p) => p.id))
   const formRound = editRound ?? (game.status === 'in_progress' ? game.roundsPlayed + 1 : null)
+  const special = lappuLoppu(game)
   const editable = canEdit && game.status !== 'abandoned'
   return html`
     <p>
@@ -342,7 +353,7 @@ export function gamePage(game: Game, canEdit: boolean, editRound: number | null,
         <tbody>
           ${rounds.slice(0, game.roundsPlayed).map(
             (r) =>
-              html`<tr>
+              html`<tr class="${special.some((x) => x.round === r) ? 'lappu' : ''}">
                 <th scope="row">
                   ${editable ? html`<a href="/games/${game.number}?edit=${r}" aria-label="Edit round ${r}">${r}</a>` : r}
                   <small class="target">${TARGETS[r - 1]}</small>
@@ -362,6 +373,7 @@ export function gamePage(game: Game, canEdit: boolean, editRound: number | null,
         </tfoot>
       </table>
     </div>
+    ${special.map((x) => html`<p><strong>Lappu & Loppu:</strong> ${x.name}, round ${x.round} (${TARGETS[x.round - 1]})</p>`)}
     ${game.players
       .filter((p) => p.leftAfterRound !== null)
       .map((p) => html`<p>${p.name} left after round ${p.leftAfterRound}.</p>`)}
@@ -446,7 +458,14 @@ export function newGamePage(
   `
 }
 
-export function roundsPage(summary: ReturnType<typeof roundSummary>, stats: PlayerStats[]) {
+export function roundsPage(
+  summary: ReturnType<typeof roundSummary>,
+  stats: PlayerStats[],
+  games: Game[],
+  placing: PlacingStats[],
+  round: number,
+) {
+  const special = games.flatMap((g) => (g.status === 'finished' ? lappuLoppu(g) : []))
   const head = html`<thead>
     <tr>
       <th scope="col">Round</th>
@@ -460,7 +479,48 @@ export function roundsPage(summary: ReturnType<typeof roundSummary>, stats: Play
         <tbody>
           <tr><th scope="row">Average</th>${summary.map((r) => html`<td>${num(r.average, 1)}</td>`)}</tr>
           <tr><th scope="row">Highest</th>${summary.map((r) => html`<td>${r.highest}</td>`)}</tr>
-          <tr><th scope="row">Scores over 75</th>${summary.map((r) => html`<td>${r.over75}</td>`)}</tr>
+          <tr>
+            <th scope="row">Lappu & Loppu</th>
+            ${rounds.map((r) => html`<td>${special.filter((x) => x.round === r).length}</td>`)}
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <h2 id="scores">All scores in round ${round}: ${TARGETS[round - 1]}</h2>
+    <p class="filters">
+      Round
+      ${rounds.map(
+        (r) =>
+          html`<a href="/rounds?round=${r}#scores" ${r === round ? html`aria-current="true"` : ''}>${r}</a> `,
+      )}
+    </p>
+    ${scoreDots(games, round)}
+    <h2>Cards placed</h2>
+    <p>
+      How often each player placed their cards, estimated from the scores: ${PLACED_MAX} points or less counts as placed.
+      Rounds 1 to 3 are less certain, because the gap in the scores is less clear. Lappu & Loppu means that the player
+      ended the round before anyone else placed their cards.
+    </p>
+    <div class="scroll">
+      <table>
+        <thead>
+          <tr>
+            <th scope="col">Round</th>
+            ${roundHeaders}
+            <th scope="col">All</th>
+            <th scope="col">Lappu & Loppu</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${placing.map(
+            (p) =>
+              html`<tr>
+                <th scope="row"><a href="/players/${p.id}">${p.name}</a></th>
+                ${p.rates.map((v) => html`<td>${percent(v)}</td>`)}
+                <td>${percent(p.rate)}</td>
+                <td>${p.lappuLoppu}</td>
+              </tr>`,
+          )}
         </tbody>
       </table>
     </div>

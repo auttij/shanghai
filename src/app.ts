@@ -9,6 +9,7 @@ import { secureHeaders } from 'hono/secure-headers'
 import { createAuth } from './auth.ts'
 import * as store from './db.ts'
 import { InputError } from './db.ts'
+import { placingStats } from './placing.ts'
 import { ratings } from './ratings.ts'
 import { recordSections } from './records.ts'
 import * as stats from './stats.ts'
@@ -80,7 +81,15 @@ export function createApp(db: DatabaseSync, passcode?: string) {
     return page(
       c,
       player.name,
-      views.playerPage(player, ownRating, rated, stats.headToHead(games, id), stats.roundSummary(games), own),
+      views.playerPage(
+        player,
+        ownRating,
+        rated,
+        placingStats(games).find((p) => p.id === id)!,
+        stats.headToHead(games, id),
+        stats.roundSummary(games),
+        own,
+      ),
     )
   })
 
@@ -96,7 +105,10 @@ export function createApp(db: DatabaseSync, passcode?: string) {
   app.get('/rounds', (c) => {
     const games = store.loadGames(db)
     const players = stats.playerStats(games).filter((s) => s.games >= 5).sort((a, b) => b.games - a.games)
-    return page(c, 'Rounds', views.roundsPage(stats.roundSummary(games), players))
+    const placing = placingStats(games).filter((p) => p.games >= 5).sort((a, b) => b.rate - a.rate)
+    const requested = Number(c.req.query('round'))
+    const round = Number.isInteger(requested) && requested >= 1 && requested <= store.ROUNDS ? requested : store.ROUNDS
+    return page(c, 'Rounds', views.roundsPage(stats.roundSummary(games), players, games, placing, round))
   })
 
   app.get('/records', (c) => {

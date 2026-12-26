@@ -1,5 +1,6 @@
 import type { Game, GamePlayer } from './db.ts'
 import { ROUNDS, TARGETS } from './db.ts'
+import { lappuLoppu } from './placing.ts'
 import { finished, stayed, winners } from './stats.ts'
 
 type Entry = {
@@ -118,6 +119,25 @@ function gameStreaks(games: Game[], won: boolean): Entry[] {
   return all.filter((streak) => streak.value > 1)
 }
 
+const LAPPU = 'Ended the round before anyone else placed their cards. Estimated from the scores.'
+
+function lappuEntries(games: Game[]) {
+  const all = games.flatMap(lappuLoppu)
+  const group = (key: (x: (typeof all)[number]) => string) => {
+    const groups = new Map<string, typeof all>()
+    for (const x of all) groups.set(key(x), [...(groups.get(key(x)) ?? []), x])
+    return [...groups.values()]
+  }
+  const base = (x: (typeof all)[number]) => ({ playerId: x.playerId, name: x.name, game: x.game.number })
+  return {
+    career: group((x) => `${x.playerId}`).map((list) => ({ ...base(list.at(-1)!), value: list.length, detail: 'latest' })),
+    inGame: group((x) => `${x.playerId}:${x.game.number}`)
+      .filter((list) => list.length > 1)
+      .map((list) => ({ ...base(list[0]!), value: list.length, detail: `rounds ${list.map((x) => x.round).join(', ')}` })),
+    biggest: all.map((x) => ({ ...base(x), value: x.othersPoints, detail: roundName(x.round) })),
+  }
+}
+
 /** `minGames` limits who can hold a record. Other players still count as opponents. */
 export function recordSections(allGames: Game[], minGames: number, top: number): RecordSection[] {
   const games = finished(allGames)
@@ -140,6 +160,8 @@ export function recordSections(allGames: Game[], minGames: number, top: number):
   const rounds = games.flatMap((g) =>
     g.players.flatMap((p) => p.scores.map((points, i) => ({ ...entry(g, p, points, roundName(i + 1)), round: i + 1 }))),
   )
+
+  const lappu = lappuEntries(games)
 
   return [
     {
@@ -177,6 +199,15 @@ export function recordSections(allGames: Game[], minGames: number, top: number):
       lists: [
         list('Most rounds won in a game', 'high', roundWins(stayed)),
         list('Most rounds won without winning the game', 'high', roundWins(losers)),
+      ],
+    },
+    {
+      id: 'lappu-loppu',
+      title: 'Lappu & Loppu',
+      lists: [
+        list('Most Lappu & Loppu', 'high', lappu.career, LAPPU),
+        list('Most in one game', 'high', lappu.inGame, 'At least two in the same game.'),
+        list('Most expensive for the others', 'high', lappu.biggest, 'Points that the other players got in total.'),
       ],
     },
     {
