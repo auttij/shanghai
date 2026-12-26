@@ -145,6 +145,10 @@ export const placeSquares = (results: Result[], title = false) =>
 
 export const PLAYER_MINS = [1, 3, 5, 10]
 export const DEFAULT_MIN = 5
+
+/** The highest limit up to DEFAULT_MIN that leaves at least three players, or else the lowest limit. */
+export const defaultMin = (games: number[]) =>
+  PLAYER_MINS.findLast((min) => min <= DEFAULT_MIN && games.filter((n) => n >= min).length >= 3) ?? PLAYER_MINS[0]!
 const LATEST_PLACES = 5
 
 /** The newest game, with its results. */
@@ -686,93 +690,139 @@ export function newGamePage(players: { name: string }[], date: string, error?: s
   `
 }
 
-export function roundsPage(
-  summary: ReturnType<typeof roundSummary>,
-  stats: PlayerStats[],
-  games: Game[],
-  placing: PlacingStats[],
-  round: number,
-  count: CountChoice,
-) {
+/** How dark a cell is, from 0 to 5, for how often cards were placed. */
+const placedShade = (rate: number) => (rate >= 1 ? 5 : [0.4, 0.55, 0.7, 0.85].filter((limit) => rate >= limit).length)
+
+/** How dark a cell is, from 0 to 3, for a difference in points. */
+const pointsShade = (diff: number) => [2, 8, 18].filter((limit) => Math.abs(diff) >= limit).length
+
+export type RoundsPage = {
+  summary: ReturnType<typeof roundSummary>
+  /** How often all players together placed their cards, by round. */
+  placedRates: (number | null)[]
+  /** Players with at least `min` games. */
+  stats: PlayerStats[]
+  placing: PlacingStats[]
+  games: Game[]
+  round: number
+  min: number
+  /** True if the visitor chose `min`. Then the links keep it. */
+  minChosen: boolean
+  count: CountChoice
+}
+
+export function roundsPage({ summary, placedRates, stats, placing, games, round, min, minChosen, count }: RoundsPage) {
   const special = games.flatMap((g) => (g.status === 'finished' ? lappuLoppu(g) : []))
-  const head = html`<thead>
-    <tr>
-      <th scope="col">${t().round}</th>
-      ${roundHeaders}
-    </tr>
-  </thead>`
+  const keepMin = minChosen ? `&min=${min}` : ''
+  const query = count.current === null ? '' : `?players=${count.current}`
+  const playerCell = (id: number, name: string, amount: number) =>
+    html`<th scope="row"><a href="/players/${id}${query}">${name}</a> <small title="${t().games}">(${amount})</small></th>`
+  const card = (r: number) => {
+    const { average, highest } = summary[r - 1]!
+    const rate = placedRates[r - 1] ?? null
+    return html`<a href="/rounds?round=${r}${keepMin}${keepCount(count)}#scores" ${r === round ? html`aria-current="true"` : ''}>
+      <span class="round-name"><b>${r}</b> <small class="target">${TARGETS[r - 1]}</small></span>
+      <strong>${num(average, 1)}</strong>
+      <small>${t().average}</small>
+      ${rate === null
+        ? ''
+        : html`<svg viewBox="0 0 100 6" preserveAspectRatio="none" aria-hidden="true">
+            <rect class="bar s2" width="100" height="6" />
+            <rect class="bar s1" width="${(rate * 100).toFixed(1)}" height="6" />
+          </svg>`}
+      <span class="facts">
+        <small>${t().sorts.placed}</small> <span>${percent(rate)}</span>
+        <small>${t().highest}</small> <span>${highest}</span>
+        <small>${t().lappuLoppu}</small> <span>${special.filter((x) => x.round === r).length}</span>
+      </span>
+    </a>`
+  }
   return html`
-    ${countFilter(count, '/rounds', `round=${round}`)}
-    <div class="scroll">
-      <table>
-        ${head}
-        <tbody>
-          <tr><th scope="row">${t().average}</th>${summary.map((r) => html`<td>${num(r.average, 1)}</td>`)}</tr>
-          <tr><th scope="row">${t().highest}</th>${summary.map((r) => html`<td>${r.highest}</td>`)}</tr>
-          <tr>
-            <th scope="row">${t().lappuLoppu}</th>
-            ${rounds.map((r) => html`<td>${special.filter((x) => x.round === r).length}</td>`)}
-          </tr>
-        </tbody>
-      </table>
-    </div>
-    <h2 id="scores">${t().allScores(round, TARGETS[round - 1]!)}</h2>
-    <p class="filters">
-      ${t().round}
-      ${rounds.map(
-        (r) =>
-          html`<a href="/rounds?round=${r}${keepCount(count)}#scores" ${r === round ? html`aria-current="true"` : ''}>${r}</a> `,
-      )}
-    </p>
-    ${scoreDots(games, round)}
-    <h2>${t().cardsPlaced}</h2>
-    <p>
-      ${t().placingHelp(PLACED_MAX)}
-    </p>
-    <div class="scroll">
-      <table>
-        <thead>
-          <tr>
-            <th scope="col">${t().round}</th>
-            ${roundHeaders}
-            <th scope="col">${t().all}</th>
-            <th scope="col">${t().lappuLoppu}</th>
-          </tr>
-        </thead>
-        <tbody>
-          ${placing.map(
-            (p) =>
-              html`<tr>
-                <th scope="row"><a href="/players/${p.id}">${p.name}</a></th>
-                ${p.rates.map((v) => html`<td>${percent(v)}</td>`)}
-                <td>${percent(p.rate)}</td>
-                <td>${p.lappuLoppu}</td>
-              </tr>`,
+    ${countFilter(count, '/rounds', `round=${round}${keepMin}`)}
+    <p>${t().chooseRound}</p>
+    <div class="round-cards">${rounds.map(card)}</div>
+    <section class="panel" id="scores">
+      <header><h2>${t().allScores(round, TARGETS[round - 1]!)}</h2></header>
+      <div class="body">${scoreDots(games, round)}</div>
+    </section>
+    <section class="panel" id="players">
+      <header><h2>${t().players}</h2></header>
+      <div class="body">
+        <p class="filters">
+          ${t().minGamesBefore}
+          ${PLAYER_MINS.map(
+            (n) =>
+              html`<a href="/rounds?round=${round}&min=${n}${keepCount(count)}#players" ${n === min ? html`aria-current="true"` : ''}
+                >${n}</a
+              > `,
           )}
-        </tbody>
-      </table>
-    </div>
-    <h2>${t().playerAverages}</h2>
-    <p>${t().averagesHelp}</p>
-    <div class="scroll">
-      <table>
-        ${head}
-        <tbody>
-          ${stats.map(
-            (s) =>
-              html`<tr>
-                <th scope="row"><a href="/players/${s.id}">${s.name}</a></th>
-                ${s.roundAverages.map((v, i) => {
-                  if (v === null) return html`<td>-</td>`
-                  const diff = v - summary[i]!.average!
-                  return html`<td>${num(v, 1)} <small class="${diff < 0 ? 'good' : ''}">${signed(diff)}</small></td>`
-                })}
-              </tr>`,
-          )}
-        </tbody>
-      </table>
-    </div>
-    ${jokerSection(games)}
+          ${t().minGamesAfter}
+        </p>
+        ${stats.length
+          ? html`<h3>${t().cardsPlaced}</h3>
+              <p>${t().placedShades}</p>
+              <div class="scroll">
+                <table class="heat">
+                  <thead>
+                    <tr>
+                      <th scope="col">${t().player}</th>
+                      ${roundHeaders}
+                      <th scope="col">${t().all}</th>
+                      <th scope="col">${t().lappuLoppu}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    ${placing.map(
+                      (p) =>
+                        html`<tr>
+                          ${playerCell(p.id, p.name, p.games)}
+                          ${[...p.rates, p.rate].map(
+                            (v) => html`<td class="${v === null ? '' : `more-${placedShade(v)}`}">${percent(v)}</td>`,
+                          )}
+                          <td>${p.lappuLoppu}</td>
+                        </tr>`,
+                    )}
+                  </tbody>
+                </table>
+              </div>
+              <p><small>${t().placingHelp(PLACED_MAX)}</small></p>
+              <h3>${t().playerAverages}</h3>
+              <p>${t().averagesHelp}</p>
+              <div class="scroll">
+                <table class="heat">
+                  <thead>
+                    <tr>
+                      <th scope="col">${t().player}</th>
+                      ${roundHeaders}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    ${stats.map(
+                      (s) =>
+                        html`<tr>
+                          ${playerCell(s.id, s.name, s.games)}
+                          ${s.roundAverages.map((v, i) => {
+                            if (v === null) return html`<td>-</td>`
+                            const diff = v - summary[i]!.average!
+                            return html`<td class="${diff < 0 ? 'more' : 'worse'}-${pointsShade(diff)}">
+                              ${num(v, 1)} <small>${signed(diff)}</small>
+                            </td>`
+                          })}
+                        </tr>`,
+                    )}
+                  </tbody>
+                  <tfoot>
+                    <tr><th scope="row">${t().everyone}</th>${summary.map((r) => html`<td>${num(r.average, 1)}</td>`)}</tr>
+                  </tfoot>
+                </table>
+              </div>`
+          : html`<p>${t().noPlayersWithGames}</p>`}
+      </div>
+    </section>
+    <section class="panel" id="jokers">
+      <header><h2>${t().jokers}</h2></header>
+      <div class="body">${jokerSection(games)}</div>
+    </section>
   `
 }
 
@@ -792,14 +842,13 @@ function jokerSection(games: Game[]) {
       </tbody>
     </table>
   </div>`
-  if (!byRound.length) return html`<h2 id="jokers">${t().jokers}</h2><p>${t().jokerStats.empty}</p>`
+  if (!byRound.length) return html`<p>${t().jokerStats.empty}</p>`
   const text = t().jokerStats
   // The difference from the group without jokers.
   const none = byRound.find((g) => g.jokers === 0)
   const compared = (value: number, base: number | undefined, isBase: boolean) =>
     html`${num(value, 1)}${base === undefined || isBase ? '' : html` <small class="${value < base ? 'good' : ''}">${signed(value - base)}</small>`}`
   return html`
-    <h2 id="jokers">${t().jokers}</h2>
     <p>${text.help}</p>
     <h3>${text.inRound}</h3>
     ${table(

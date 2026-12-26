@@ -11,7 +11,7 @@ import { createAuth } from './auth.ts'
 import * as store from './db.ts'
 import { InputError } from './db.ts'
 import { browserLanguage, inLanguage, isLanguage, t } from './i18n.ts'
-import { markToSave, placingStats } from './placing.ts'
+import { markToSave, placedRates, placingStats } from './placing.ts'
 import { playerPage } from './player.ts'
 import type { Sort } from './ranking.ts'
 import { moves, ranking, SORTS } from './ranking.ts'
@@ -136,11 +136,25 @@ export function createApp(db: DatabaseSync, passcodes: Passcodes = {}) {
 
   app.get('/rounds', (c) => {
     const { games, count } = chosenGames(c)
-    const players = stats.playerStats(games).filter((s) => s.games >= 5).sort((a, b) => b.games - a.games)
-    const placing = placingStats(games).filter((p) => p.games >= 5).sort((a, b) => b.rate - a.rate)
+    const all = stats.playerStats(games)
+    const placing = placingStats(games)
     const requested = Number(c.req.query('round'))
     const round = Number.isInteger(requested) && requested >= 1 && requested <= store.ROUNDS ? requested : store.ROUNDS
-    return page(c, t().rounds, views.roundsPage(stats.roundSummary(games), players, games, placing, round, count))
+    const chosenMin = Number(c.req.query('min'))
+    const minChosen = views.PLAYER_MINS.includes(chosenMin)
+    const min = minChosen ? chosenMin : views.defaultMin(all.map((s) => s.games))
+    const body = views.roundsPage({
+      summary: stats.roundSummary(games),
+      placedRates: placedRates(placing),
+      stats: all.filter((s) => s.games >= min).sort((a, b) => a.average! - b.average!),
+      placing: placing.filter((p) => p.games >= min).sort((a, b) => b.rate - a.rate),
+      games,
+      round,
+      min,
+      minChosen,
+      count,
+    })
+    return page(c, t().rounds, body)
   })
 
   app.get('/records', (c) => {

@@ -86,3 +86,11 @@ export function placingStats(allGames: Game[]): PlacingStats[] {
     rate: rate(rounds.flat()) ?? 0,
   }))
 }
+
+/** How often all players together placed their cards, by round. */
+export function placedRates(all: PlacingStats[]): (number | null)[] {
+  return Array.from({ length: ROUNDS }, (_, i) => {
+    const hands = all.reduce((sum, p) => sum + p.hands[i]!, 0)
+    return hands ? all.reduce((sum, p) => sum + (p.rates[i] ?? 0) * p.hands[i]!, 0) / hands : null
+  })
+}

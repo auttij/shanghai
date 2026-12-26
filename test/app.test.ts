@@ -6,6 +6,7 @@ import { test } from 'node:test'
 import { createApp } from '../src/app.ts'
 import { createGame, dealing, getGame, openDb } from '../src/db.ts'
 import { playerStats, winners } from '../src/stats.ts'
+import { defaultMin } from '../src/views.ts'
 
 /** The new game form, with a new player in each seat. */
 const seats = (...names: string[]): [string, string][] => [
@@ -307,8 +308,8 @@ test('pages can show only games with a number of players', async () => {
   assert.match(await main('/?min=1&players=3'), /1 finished games/)
   assert.doesNotMatch(await main('/?min=1&players=3'), /Dee|Eve/)
   assert.match(await main('/?min=1&players=5'), /Eve/)
-  assert.match(await main('/rounds?players=3'), /<td>6<\/td>/, 'the highest score in a round')
-  assert.match(await main('/rounds?players=5'), /<td>20<\/td>/)
+  assert.match(await main('/rounds?players=3'), /<span>6<\/span>/, 'the highest score in a round')
+  assert.match(await main('/rounds?players=5'), /<span>20<\/span>/)
 })
 
 test('the other choices of a page keep the number of players', async () => {
@@ -432,4 +433,30 @@ test('jokers are saved for all players of a round, or for none', async () => {
 
   await save(2, { [`j${bob}`]: '' })
   assert.deepEqual(saved(2), [null, null, null], 'a correction can remove them')
+})
+
+test('the rounds page can show players with fewer games', async () => {
+  const { get } = await counted()
+  const page = async (query: string) => (await get(`/rounds${query}`)).text.split('<main>')[1]!
+  const chosen = (text: string) => text.match(/min=(\d+)[^>]*aria-current="true"/)?.[1]
+  // Ann, Bob and Cy have three games, Dee has two and Eve has one.
+  const all = await page('')
+  assert.equal(chosen(all), '3', 'the highest limit that leaves three players')
+  assert.match(all, /Cy<\/a>/)
+  assert.doesNotMatch(all, /(Dee|Eve)<\/a>/)
+  assert.match(await page('?min=1'), /Eve<\/a>/)
+  assert.equal(chosen(await page('?players=5')), '1', 'each player has one game with five players')
+
+  assert.match(await page('?min=10'), /No player has this many games/)
+  assert.equal(chosen(await page('?min=7')), '3', 'an unknown limit is ignored')
+  // Only a chosen limit stays in the links.
+  assert.match(await page('?min=1'), /href="\/rounds\?round=2&(amp;)?min=1#scores"/)
+  assert.match(all, /href="\/rounds\?round=2#scores"/)
+})
+
+test('the default limit of games', () => {
+  assert.equal(defaultMin([78, 20, 9, 5, 1]), 5)
+  assert.equal(defaultMin([6, 3, 3, 3, 1]), 3)
+  assert.equal(defaultMin([4, 2, 1]), 1)
+  assert.equal(defaultMin([]), 1)
 })

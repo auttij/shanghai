@@ -196,7 +196,10 @@ const en = {
     `How often each player placed their cards. If nobody recorded it, it is estimated from the score: ${limit} points or less counts as placed. In rounds 1 to 3, the estimate is less certain, because the gap in the scores is less clear. Lappu & Loppu means that the player ended the round before anyone else placed their cards.`,
   all: 'All',
   playerAverages: 'Player averages',
-  averagesHelp: "The small number is the difference from everyone's average. Players with at least 5 games.",
+  averagesHelp: "The small number is the difference from everyone's average. Green is better than the average, and orange is worse.",
+  chooseRound: 'Choose a round to see all of its scores. The bar shows how often players placed their cards.',
+  placedShades: 'The darker the green, the more often the player placed their cards.',
+  noPlayersWithGames: 'No player has this many games. Choose a lower number.',
 
   jokerStats: {
     empty: 'No finished game has joker counts yet. You can choose the number of jokers when you enter the scores of a round.',
@@ -518,7 +521,10 @@ const fi: Strings = {
     `Kuinka usein pelaaja on pöydännyt korttinsa. Jos tietoa ei ole merkitty, se arvioidaan pisteistä: enintään ${limit} pistettä tarkoittaa, että pelaaja pöytäsi. Kierroksilla 1-3 arvio on epävarmempi, koska pisteiden välissä ei ole yhtä selvää rakoa. Lappu & Loppu tarkoittaa, että pelaaja lopetti kierroksen ennen kuin kukaan muu ehti pöydätä.`,
   all: 'Kaikki',
   playerAverages: 'Pelaajien keskiarvot',
-  averagesHelp: 'Pieni luku on ero kaikkien keskiarvoon. Mukana ovat pelaajat, joilla on vähintään 5 peliä.',
+  averagesHelp: 'Pieni luku on ero kaikkien keskiarvoon. Vihreä on keskiarvoa parempi ja oranssi huonompi.',
+  chooseRound: 'Valitse kierros, niin näet sen kaikki pisteet. Palkki näyttää, kuinka usein pelaajat pöytäsivät korttinsa.',
+  placedShades: 'Mitä tummempi vihreä, sitä useammin pelaaja pöytäsi korttinsa.',
+  noPlayersWithGames: 'Kenelläkään ei ole näin monta peliä. Valitse pienempi määrä.',
 
   jokerStats: {
     empty: 'Yhdessäkään päättyneessä pelissä ei ole vielä laskettu jokereita. Voit valita jokerien määrän, kun syötät kierroksen pisteet.',

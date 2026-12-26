@@ -35,7 +35,7 @@ test('Finnish pages have no English text', async () => {
   const session = login.headers.get('set-cookie')!.split(';')[0]
   const finnish = inLanguage('fi', () => new Set(texts(t())))
   const english = texts(t()).filter((text) => text.length > 4 && !finnish.has(text))
-  const paths = ['/', '/ratings', '/ratings?players=3', '/games', '/rounds', '/records', '/records?players=3', '/rules', '/players/1', '/players/1?players=3', '/players/1?players=5', '/games/5', '/games/6?players=3', '/games/5?edit=2']
+  const paths = ['/', '/ratings', '/ratings?players=3', '/games', '/rounds', '/rounds?min=10', '/records', '/records?players=3', '/rules', '/players/1', '/players/1?players=3', '/players/1?players=5', '/games/5', '/games/6?players=3', '/games/5?edit=2']
   for (const path of [...paths, '/games/7', '/games/new', '/login', '/missing']) {
     const response = await app.request(path, { headers: { cookie: `lang=fi; ${session}` } })
     const page = await response.text()
